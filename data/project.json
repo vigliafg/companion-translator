@@ -1,0 +1,87 @@
+{
+  "title": "Alice’s Adventures in Wonderland",
+  "from": "EN",
+  "to": "IT",
+  "author": "Lewis Carroll",
+  "glossary": [
+    { "src": "Cheshire Cat", "tgt": "Gatto del Cheshire", "note": "Scelta dell’editore. Vietata la variante «Stregatto»." },
+    { "src": "Duchess", "tgt": "Duchessa", "note": "" },
+    { "src": "Mock Turtle", "tgt": "Falsa Tartaruga", "note": "Non «Tartaruga Finta»." },
+    { "src": "March Hare", "tgt": "Lepre Marzolina", "note": "" },
+    { "src": "Hatter", "tgt": "Cappellaio", "note": "Nel testo solo «Hatter», non «Cappellaio Matto»." },
+    { "src": "Queen of Hearts", "tgt": "Regina di Cuori", "note": "" }
+  ],
+  "paragraphs": [
+    {
+      "id": 1,
+      "source": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”"
+    },
+    {
+      "id": 2,
+      "source": "There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!” But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet."
+    },
+    {
+      "id": 3,
+      "source": "“Would you tell me, please, which way I ought to go from here?”\n“That depends a good deal on where you want to get to,” said the Cat.\n“I don’t much care where—” said Alice.\n“Then it doesn’t matter which way you go,” said the Cat.",
+      "demo": {
+        "voce": "«Scusami, mi sai dire che strada prendere per uscire di qui?» «Dipende da dove vuoi andare» rispose il Gatto. «Non m’importa molto di dove—» fece Alice. «Allora non importa che strada prendi» disse il Gatto.",
+        "term": [
+          { "from": "rispose il Gatto", "to": "rispose il Gatto del Cheshire", "why": "Glossario: prima menzione piena del personaggio." },
+          { "from": "molto", "to": "granché", "why": "Termine già usato due volte nel capitolo: il registro resta lo stesso." }
+        ],
+        "lett": [
+          { "from": "rispose il Gatto", "to": "disse il Gatto", "why": "«Rispose» è meno comune di «disse». La frase si legge meglio." },
+          { "from": "per uscire di qui", "to": "per andare via", "why": "Tre parole in meno. Il senso non cambia." }
+        ],
+        "scritt": {
+          "text": "«Scusami, mi dici che strada devo prendere per andare via?» «Dipende da dove vuoi arrivare» disse il Gatto. «Non m’importa dove—» fece Alice. «Allora va bene qualsiasi strada» disse il Gatto.",
+          "why": "Metodo idiomatico: domande più dirette e battute più corte."
+        }
+      }
+    },
+    {
+      "id": 4,
+      "source": "“But I don’t want to go among mad people,” Alice remarked.\n“Oh, you can’t help that,” said the Cat: “we’re all mad here. I’m mad. You’re mad.”\n“How do you know I’m mad?” said Alice.\n“You must be,” said the Cat, “or you wouldn’t have come here.”",
+      "demo": {
+        "voce": "«Ma io non voglio andare fra i matti» osservò Alice. «Non puoi evitarlo» disse il Gatto: «qui siamo tutti matti. Io sono matto. Tu sei matta.» «Come fai a sapere che sono matta?» disse Alice. «Devi esserlo» disse il Gatto, «altrimenti non saresti venuta qui.»",
+        "term": [
+          { "from": "fra i matti", "to": "tra i matti", "why": "Forma più comune nella narrativa recente." }
+        ],
+        "lett": [
+          { "from": "Non puoi evitarlo", "to": "Non ci puoi fare niente", "why": "Espressione più naturale nel parlato." }
+        ],
+        "scritt": {
+          "text": "«Ma io fra i matti non ci voglio andare» disse Alice. «Non ci puoi fare niente» rispose il Gatto: «qui siamo tutti matti. Io sono matto. Tu sei matta.» «E come fai a saperlo?» «Devi esserlo» disse il Gatto, «se no non saresti venuta qui.»",
+          "why": "Metodo idiomatico: l’ordine delle parole segue il parlato."
+        }
+      }
+    },
+    {
+      "id": 5,
+      "source": "“Well! I’ve often seen a cat without a grin,” thought Alice; “but a grin without a cat! It’s the most curious thing I ever saw in my life!”",
+      "demo": {
+        "voce": "«Be’! Ho visto spesso un gatto senza sorriso» pensò Alice; «ma un sorriso senza gatto! È la cosa più curiosa che abbia mai visto in vita mia!»",
+        "term": [],
+        "lett": [
+          { "from": "Be’!", "to": "Ebbene!", "why": "La forma piena regge meglio il punto esclamativo." }
+        ],
+        "scritt": {
+          "text": "«Ebbene! Un gatto senza sorriso l’ho visto spesso» pensò Alice; «ma un sorriso senza gatto! È la cosa più curiosa che abbia mai visto!»",
+          "why": "Metodo idiomatico: il complemento va davanti, come nel parlato."
+        }
+      }
+    },
+    {
+      "id": 6,
+      "source": "The door led right into a large kitchen, which was full of smoke from one end to the other: the Duchess was sitting on a three-legged stool in the middle, nursing a baby; the cook was leaning over the fire, stirring a large cauldron which seemed to be full of soup. “There’s certainly too much pepper in that soup!” Alice said to herself, as well as she could for sneezing."
+    },
+    {
+      "id": 7,
+      "source": "“Take some more tea,” the March Hare said to Alice, very earnestly.\n“I’ve had nothing yet,” Alice replied in an offended tone, “so I can’t take more.”\n“You mean you can’t take less,” said the Hatter: “it’s very easy to take more than nothing.”"
+    },
+    {
+      "id": 8,
+      "source": "“Curiouser and curiouser!” cried Alice (she was so much surprised, that for the moment she quite forgot how to speak good English)."
+    }
+  ]
+}

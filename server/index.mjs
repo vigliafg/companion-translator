@@ -1,0 +1,158 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+loadEnv();
+
+import * as store from "./store.mjs";
+import { checksFor } from "./checks.mjs";
+import { runHelpers, providerName } from "./ai.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WEB = path.join(ROOT, "web");
+const PORT = Number(process.env.PORT || 8787);
+const HOST = "127.0.0.1";
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json; charset=utf-8"
+};
+
+function loadEnv() {
+  const file = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), ".env");
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    const s = line.trim();
+    if (!s || s.startsWith("#") || !s.includes("=")) continue;
+    const i = s.indexOf("=");
+    const k = s.slice(0, i).trim();
+    const v = s.slice(i + 1).trim().replace(/^["']|["']$/g, "");
+    if (!(k in process.env)) process.env[k] = v;
+  }
+}
+
+const send = (res, code, data) => {
+  const body = JSON.stringify(data);
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(body);
+};
+
+const view = id => store.view(id, checksFor);
+
+function body(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", c => {
+      raw += c;
+      if (raw.length > 300_000) { reject(Object.assign(new Error("Richiesta troppo grande."), { status: 413 })); req.destroy(); }
+    });
+    req.on("end", () => {
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); }
+      catch { reject(Object.assign(new Error("JSON non valido."), { status: 400 })); }
+    });
+    req.on("error", reject);
+  });
+}
+
+async function api(req, res, parts) {
+  const method = req.method;
+  if (parts[1] === "project" && method === "GET") {
+    return send(res, 200, {
+      ...store.summary(),
+      provider: providerName(),
+      progress: store.progress()
+    });
+  }
+
+  const id = Number(parts[2]);
+  if (!Number.isInteger(id)) return send(res, 404, { error: "Percorso non trovato." });
+  const action = parts[3];
+
+  if (!action && method === "GET") return send(res, 200, { paragraph: view(id) });
+
+  if (action === "suggest" && method === "POST") {
+    const p = store.projectInfo().paragraphs.find(x => x.id === id);
+    const e = store.entry(id);
+    const out = await runHelpers({
+      id,
+      source: p.source,
+      base: e.base,
+      glossary: store.projectInfo().glossary,
+      method: (await body(req)).method || "idiomatico"
+    });
+    store.suggestionsMerged(id, out);
+    return send(res, 200, { paragraph: view(id), provider: out.provider });
+  }
+
+  if (action === "edits" && method === "POST") {
+    const { action: act } = await body(req);
+    store.decide(id, parts[4], act);
+    return send(res, 200, { paragraph: view(id) });
+  }
+
+  if (action === "writer" && method === "POST") {
+    const { action: act } = await body(req);
+    store.decideWriter(id, act);
+    return send(res, 200, { paragraph: view(id) });
+  }
+
+  if (action === "text" && method === "POST") {
+    const { text } = await body(req);
+    store.setText(id, text);
+    return send(res, 200, { paragraph: view(id) });
+  }
+
+  if (action === "handoff" && method === "POST") {
+    store.handoff(id);
+    return send(res, 200, { paragraph: view(id) });
+  }
+  if (action === "approve" && method === "POST") {
+    store.approve(id);
+    return send(res, 200, { paragraph: view(id), progress: store.progress() });
+  }
+  if (action === "reopen" && method === "POST") {
+    store.reopen(id);
+    return send(res, 200, { paragraph: view(id) });
+  }
+  if (action === "reset" && method === "POST") {
+    store.reset(id);
+    return send(res, 200, { paragraph: view(id) });
+  }
+
+  return send(res, 404, { error: "Percorso non trovato." });
+}
+
+function staticFile(req, res, pathname) {
+  const rel = pathname === "/" ? "index.html" : pathname.slice(1);
+  const file = path.join(WEB, path.normalize(rel));
+  if (!file.startsWith(WEB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    return res.end("Non trovato");
+  }
+  res.writeHead(200, {
+    "content-type": TYPES[path.extname(file)] || "application/octet-stream",
+    "cache-control": "no-store"
+  });
+  fs.createReadStream(file).pipe(res);
+}
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  const parts = url.pathname.split("/").filter(Boolean);
+  try {
+    if (parts[0] === "api") return await api(req, res, parts);
+    return staticFile(req, res, url.pathname);
+  } catch (err) {
+    const status = err.status || 500;
+    if (status >= 500) console.error(err);
+    send(res, status, { error: err.message || "Errore interno." });
+  }
+}).listen(PORT, HOST, () => {
+  console.log(`Companion Translator su http://${HOST}:${PORT} · provider: ${providerName()}`);
+});

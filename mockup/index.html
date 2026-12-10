@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion Translator — Mockup</title>
+<style>
+  :root{
+    --paper:#F4F1EB; --card:#FFFDFA; --ink:#1D1A17; --ink-soft:#3B352F;
+    --muted:#6E665D; --faint:#9A9187; --line:#E2DAD0; --line-2:#D3C9BC;
+    --teal:#1F4E4A; --teal-2:#2C6A64; --teal-soft:#E7EFEC;
+    --a1:#5B6ABF; --a2:#B4553A; --a3:#2F7F72; --a4:#7A4E7E;
+    --ok:#2E6B45; --ok-soft:#E6EFE6; --warn:#9A5B18; --warn-soft:#FBF0E1;
+    --err:#A33A34; --err-soft:#F8E7E5;
+    --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --r:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--paper); color:var(--ink); font-family:var(--ui);
+    font-size:13px; -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
+  .app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    height:56px;flex:0 0 56px;display:flex;align-items:center;gap:14px;
+    padding:0 14px;background:rgba(255,253,250,.9);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);position:relative;z-index:30;
+  }
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand-name{font-weight:650;letter-spacing:-.01em;font-size:13.5px;white-space:nowrap}
+  .doc-chip{display:flex;align-items:center;gap:8px;padding-left:14px;border-left:1px solid var(--line);min-width:0}
+  .doc-title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .langs{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--muted);
+    background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
+  .langs b{color:var(--ink);font-weight:600}
+  .spacer{flex:1}
+  .progress{display:flex;align-items:center;gap:9px;white-space:nowrap}
+  .progress .bar{width:110px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+  .progress .fill{height:100%;background:var(--teal);border-radius:99px;transition:width .35s ease}
+  .progress .txt{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .progress .txt b{color:var(--ink)}
+
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;
+    border-radius:8px;border:1px solid var(--line-2);background:var(--card);
+    font-size:12.5px;font-weight:550;transition:.15s;
+  }
+  .btn:hover{border-color:var(--faint);background:#fff}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:#F6F3EE}
+  .btn.primary:hover{background:var(--teal-2);border-color:var(--teal-2)}
+  .btn.primary:disabled{opacity:.4;cursor:not-allowed}
+  .btn.small{height:27px;padding:0 9px;font-size:12px}
+  .tag{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:999px;
+    border:1px solid var(--line);background:var(--paper);font-size:11.5px;font-weight:550;color:var(--muted)}
+  .toggle{cursor:pointer;user-select:none}
+  .toggle[aria-pressed="true"]{background:var(--teal-soft);border-color:#BED4CE;color:var(--teal)}
+  .toggle .dot{width:6px;height:6px;border-radius:99px;background:var(--line-2)}
+  .toggle[aria-pressed="true"] .dot{background:var(--teal)}
+  .mock-badge{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--warn);background:var(--warn-soft);border:1px solid #F0DCC0;border-radius:999px;padding:3px 8px;white-space:nowrap}
+  #railToggle{display:none}
+
+  /* ---------- workspace ---------- */
+  .workspace{
+    flex:1;min-height:0;display:grid;
+    grid-template-columns:236px minmax(240px,.95fr) minmax(330px,1.2fr) minmax(240px,.95fr);
+  }
+  .col{
+    display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;
+    padding:10px;min-height:0;background:var(--paper);
+  }
+  .col.side-left{border-right:1px solid var(--line)}
+  .col.side-right{border-left:1px solid var(--line)}
+  .center{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px;min-height:0}
+
+  /* ---------- rail ---------- */
+  .rail{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--paper)}
+  .rail-head{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 8px}
+  .label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .rail-head .n{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .filters{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px 10px}
+  .chip{
+    border:1px solid var(--line);background:transparent;border-radius:999px;
+    padding:2px 7px;font-size:10.5px;color:var(--muted);font-weight:550;line-height:1.5;
+  }
+  .chip[aria-pressed="true"]{background:var(--card);border-color:var(--line-2);color:var(--ink);box-shadow:0 1px 1px rgba(0,0,0,.04)}
+  .rail-list{flex:1;min-height:0;overflow:auto;padding:0 8px 12px;display:flex;flex-direction:column;gap:2px}
+  .seg{
+    display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:start;
+    padding:8px 8px;border-radius:9px;border:1px solid transparent;background:transparent;
+    text-align:left;width:100%;transition:.12s;
+  }
+  .seg:hover{background:rgba(255,253,250,.75);border-color:var(--line)}
+  .seg[aria-current="true"]{background:var(--card);border-color:var(--line-2);box-shadow:0 1px 2px rgba(29,26,23,.05)}
+  .seg .idx{font-family:var(--mono);font-size:10.5px;color:var(--faint);padding-top:2px}
+  .seg .snip{font-size:12px;line-height:1.4;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .seg[aria-current="true"] .snip{color:var(--ink)}
+  .seg .marks{display:flex;align-items:center;gap:4px;padding-top:2px}
+  .st{width:7px;height:7px;border-radius:99px;border:1px solid var(--line-2);background:transparent;flex:none}
+  .st.approved{background:var(--ok);border-color:var(--ok)}
+  .st.draft{background:var(--warn);border-color:var(--warn)}
+  .warnmark{font-size:10px;color:var(--warn)}
+  .errormark{font-size:10px;color:var(--err)}
+  .rail-foot{padding:8px 14px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--faint);line-height:1.5}
+  kbd{font-family:var(--mono);font-size:10px;background:var(--card);border:1px solid var(--line-2);
+    border-bottom-width:2px;border-radius:4px;padding:1px 4px;color:var(--ink-soft)}
+
+  /* ---------- panels ---------- */
+  .panel{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    display:flex;flex-direction:column;min-height:0;box-shadow:0 1px 2px rgba(29,26,23,.04);
+  }
+  .panel-head{
+    display:flex;align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid var(--line);
+    min-height:36px;flex:0 0 auto;
+  }
+  .panel-body{padding:13px 15px;overflow:auto;min-height:0;flex:1}
+  .panel-foot{
+    display:flex;align-items:center;gap:8px;padding:7px 11px;border-top:1px solid var(--line);
+    flex:0 0 auto;background:linear-gradient(180deg,rgba(244,241,235,0),rgba(244,241,235,.55));
+  }
+  .meta{font-family:var(--mono);font-size:10.5px;color:var(--faint);white-space:nowrap}
+  .pill{font-size:10.5px;font-weight:600;border-radius:999px;padding:2px 7px;border:1px solid transparent;white-space:nowrap}
+  .pill.approved{background:var(--ok-soft);color:var(--ok);border-color:#CBDCCB}
+  .pill.draft{background:var(--warn-soft);color:var(--warn);border-color:#EFDCC0}
+  .pill.todo{background:#EFEBE4;color:var(--muted);border-color:var(--line-2)}
+  .qa-btn{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:6px;
+    font-size:11px;font-weight:600;border:1px solid #EFDCC0;background:var(--warn-soft);color:var(--warn)}
+  .qa-btn.err{border-color:#EBC9C5;background:var(--err-soft);color:var(--err)}
+  .qa-btn.clean{border-color:#CBDCCB;background:var(--ok-soft);color:var(--ok)}
+
+  .src-text{font-family:var(--serif);font-size:18px;line-height:1.62;letter-spacing:-.005em;margin:0;color:var(--ink)}
+  .ph{font-family:var(--serif);font-size:16px;line-height:1.6;color:var(--faint)}
+
+  /* source panel */
+  .src-panel .panel-body{position:relative}
+  .src-tools{display:flex;align-items:center;gap:4px;margin-left:auto}
+  .icon-btn{
+    width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;
+    border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted);
+    font-size:13px;line-height:1;transition:.12s;
+  }
+  .icon-btn:hover{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .icon-btn[aria-pressed="true"]{background:var(--teal-soft);border-color:#BED4CE;color:var(--teal)}
+
+  /* approved panel */
+  .approved .panel-head .pill{margin-left:auto}
+  .draft-input{
+    width:100%;height:100%;border:0;background:transparent;resize:none;outline:none;
+    font-family:var(--serif);font-size:17.5px;line-height:1.62;color:var(--ink);padding:12px 15px;
+  }
+  .draft-input::placeholder{color:var(--faint);font-style:italic}
+  .approved .panel-body{padding:0;display:flex}
+  .foot-note{font-size:11px;color:var(--faint);margin-right:auto}
+  .verdict{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600}
+  .verdict.ok{color:var(--ok)} .verdict.warn{color:var(--warn)} .verdict.err{color:var(--err)}
+
+  /* ---------- advisor card ---------- */
+  .adv{overflow:hidden}
+  .adv-head{display:flex;align-items:center;gap:7px;padding:7px 10px;border-bottom:1px solid var(--line);min-height:36px}
+  .num{
+    width:19px;height:19px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:10.5px;font-weight:700;color:#fff;background:var(--a1);flex:none;
+  }
+  .adv-name{font-size:12.5px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+  .adv-model{font-family:var(--mono);font-size:10px;color:var(--faint);border:1px solid var(--line);
+    border-radius:5px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .adv-right{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+  .cachechip{font-family:var(--mono);font-size:9.5px;letter-spacing:.03em;text-transform:uppercase;
+    color:var(--teal);background:var(--teal-soft);border-radius:4px;padding:1px 4px}
+  .adv-body{padding:10px 11px;overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:8px}
+  .adv-text{font-family:var(--serif);font-size:14.5px;line-height:1.55;margin:0;color:var(--ink)}
+  .adv-text.placeholder{color:var(--faint);font-style:italic;font-family:var(--ui);font-size:12.5px;line-height:1.5}
+  .reason{font-size:11.5px;line-height:1.45;color:var(--muted);padding-left:8px;border-left:2px solid var(--line-2)}
+  .reason b{color:var(--ink-soft);font-weight:600}
+  .flags{display:flex;flex-direction:column;gap:4px}
+  .flag{font-size:11px;line-height:1.35;padding:3px 6px;border-radius:5px;
+    background:var(--warn-soft);color:#7D4A12;border:1px solid #EFDCC0}
+  .flag.err{background:var(--err-soft);color:var(--err);border-color:#EBC9C5}
+  .adv-foot{display:flex;align-items:center;gap:3px;padding:6px 8px;border-top:1px solid var(--line);
+    background:rgba(244,241,235,.5);flex:0 0 auto}
+  .dlt{font-family:var(--mono);font-size:10px;color:var(--faint);margin-left:auto;padding-right:2px}
+  .vote-btn[aria-pressed="true"]{background:var(--teal-soft);border-color:#BED4CE;color:var(--teal)}
+  .vote-btn.no[aria-pressed="true"]{background:var(--err-soft);border-color:#EBC9C5;color:var(--err)}
+  ins{background:#E9F2E6;color:#2B5F32;text-decoration:none;border-bottom:1px solid #BFD6BA;border-radius:2px;padding:0 1px}
+  del{background:transparent;color:#A0807A;text-decoration:line-through;text-decoration-color:#C6A49F;border-radius:2px;padding:0 1px}
+  .gl{text-decoration:underline dotted 1px #7C8B7A;text-underline-offset:3px}
+
+  /* loading skeleton */
+  .sk{height:9px;border-radius:4px;background:linear-gradient(90deg,#EDE7DF 25%,#F6F2EC 37%,#EDE7DF 63%);
+    background-size:400% 100%;animation:sh 1.2s ease infinite;margin-bottom:7px}
+  @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
+
+  /* error / idle card */
+  .adv-state{display:flex;flex-direction:column;align-items:flex-start;gap:8px;justify-content:flex-start;padding-top:4px}
+  .adv-state .t{font-size:12.5px;font-weight:650}
+  .adv-state .s{font-size:11.5px;color:var(--muted);line-height:1.45}
+  .adv.error{border-color:#EBC9C5;background:#FFFCFB}
+  .adv.error .adv-head{border-bottom-color:#EBC9C5}
+  .adv.idle{background:#FCFAF6}
+  .adv.idle .adv-state{border:1px dashed var(--line-2);border-radius:9px;padding:11px;background:rgba(255,253,250,.7)}
+  .adv.loading .adv-head{border-bottom-color:var(--line)}
+
+  /* arbiter */
+  .arbiter{display:flex;gap:11px;align-items:flex-start;padding:10px 12px;
+    border:1px solid #CFD9E8;background:linear-gradient(180deg,#F3F6FB,#EDF1F8);border-radius:var(--r)}
+  .arbiter .badge{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    color:#3C5480;background:#E1E8F5;border-radius:5px;padding:2px 6px;white-space:nowrap}
+  .arbiter .agree{font-size:11.5px;color:#33445F;line-height:1.45}
+  .arbiter .sugg{font-family:var(--serif);font-size:13.5px;line-height:1.5;color:var(--ink);margin-top:5px}
+  .arbiter .actions{margin-left:auto;flex:none}
+
+  /* glossary drawer */
+  .backdrop{position:fixed;inset:0;background:rgba(29,26,23,.28);opacity:0;pointer-events:none;transition:.18s;z-index:48}
+  .backdrop.on{opacity:1;pointer-events:auto}
+  .drawer{
+    position:fixed;top:0;right:0;bottom:0;width:min(400px,92vw);background:var(--card);
+    border-left:1px solid var(--line-2);box-shadow:-12px 0 32px rgba(29,26,23,.1);
+    transform:translateX(101%);transition:transform .22s cubic-bezier(.3,.8,.4,1);z-index:49;
+    display:flex;flex-direction:column;
+  }
+  .drawer.on{transform:none}
+  .drawer-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .drawer-head h2{margin:0;font-size:13.5px;font-weight:650;letter-spacing:-.01em}
+  .drawer-head .x{margin-left:auto}
+  .drawer-body{padding:14px 16px;overflow:auto}
+  .gloss-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .gloss-row .src{font-family:var(--serif);font-size:14px;color:var(--ink)}
+  .gloss-row .tgt{font-family:var(--serif);font-size:14px;color:var(--teal-2)}
+  .gloss-row .note{grid-column:1/-1;font-size:11px;color:var(--faint);margin-top:-4px}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.5;margin:0 0 12px}
+
+  /* toasts */
+  .toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;
+    align-items:center;z-index:60;pointer-events:none}
+  .toast{background:#221E1A;color:#F6F3EE;font-size:12.5px;font-weight:550;padding:9px 14px;border-radius:9px;
+    box-shadow:0 8px 24px rgba(0,0,0,.22);animation:up .2s ease}
+  @keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* menu */
+  .menu{position:absolute;right:14px;top:50px;background:var(--card);border:1px solid var(--line-2);
+    border-radius:10px;box-shadow:0 12px 28px rgba(29,26,23,.14);padding:5px;min-width:210px;z-index:40;display:none}
+  .menu.on{display:block}
+  .menu button{display:block;width:100%;text-align:left;padding:7px 9px;border:0;background:transparent;
+    border-radius:6px;font-size:12.5px}
+  .menu button:hover{background:var(--paper)}
+  .menu .sep{height:1px;background:var(--line);margin:4px 2px}
+  .menu .sub{font-size:10.5px;color:var(--faint);padding:2px 9px 4px}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1180px){
+    .workspace{grid-template-columns:minmax(230px,.95fr) minmax(330px,1.2fr) minmax(230px,.95fr)}
+    .rail{position:fixed;top:56px;bottom:0;left:0;width:280px;transform:translateX(-101%);
+      transition:transform .2s ease;z-index:45;box-shadow:12px 0 30px rgba(29,26,23,.12)}
+    .rail.on{transform:none}
+    #railToggle{display:inline-flex}
+  }
+  @media (max-width:900px){
+    .topbar{height:auto;flex:0 0 auto;flex-wrap:wrap;padding:8px 10px;gap:6px}
+    .doc-chip{border:0;padding-left:0}
+    .doc-title,.mock-badge,.spacer{display:none}
+    .brand{flex:1 1 auto}
+    .tag,.btn{height:28px;padding:0 9px;font-size:11.5px}
+    .progress{order:9;flex:1 0 100%;width:100%}
+    .progress .bar{flex:1 1 auto;width:auto;min-width:40px}
+    .progress .txt{flex:none}
+    .app{height:auto;overflow:visible}
+    .workspace{display:flex;flex-direction:column;height:auto}
+    .center{order:1}
+    .side-left,.side-right{display:contents}
+    .adv{order:2;padding:0 10px 10px}
+    .col{padding:0}
+    .panel{min-height:220px}
+    .center .panel{min-height:260px}
+    .adv-body{overflow:visible}
+    .adv .panel-body{overflow:visible}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="1" y="1" width="20" height="20" rx="6" fill="#1F4E4A"/>
+        <path d="M6.5 6.5h9M6.5 11h9M6.5 15.5h5" stroke="#F4F1EB" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">Companion Translator</span>
+    </div>
+    <div class="doc-chip">
+      <span class="doc-title">Bilancio annuale 2026</span>
+      <span class="langs"><b>EN</b> → <b>IT</b></span>
+    </div>
+    <button id="railToggle" class="btn small">Segmenti</button>
+    <div class="spacer"></div>
+    <div class="progress">
+      <div class="bar"><div class="fill" id="progFill" style="width:0%"></div></div>
+      <span class="txt" id="progTxt">0/8</span>
+    </div>
+    <button class="tag toggle" id="diffToggle" aria-pressed="true"><span class="dot"></span>Differenze</button>
+    <button class="tag toggle" id="arbToggle" aria-pressed="false"><span class="dot"></span>Arbitro</button>
+    <button class="btn" id="glossBtn">Glossario</button>
+    <span class="mock-badge">Mockup · dati finti</span>
+    <div style="position:relative">
+      <button class="btn primary" id="exportBtn">Esporta ▾</button>
+      <div class="menu" id="exportMenu">
+        <div class="sub">Solo destinazione</div>
+        <button data-exp="txt">Testo semplice (.txt)</button>
+        <button data-exp="md">Markdown (.md)</button>
+        <div class="sep"></div>
+        <div class="sub">Revisione</div>
+        <button data-exp="bilingue">Bilingue affiancato (.md)</button>
+        <button data-exp="report">Report di revisione (.csv)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="rail" id="rail">
+      <div class="rail-head">
+        <span class="label">Segmenti</span>
+        <span class="n" id="railCount">8</span>
+      </div>
+      <div class="filters" id="filters">
+        <button class="chip" data-filter="all" aria-pressed="true">Tutti</button>
+        <button class="chip" data-filter="todo" aria-pressed="false">Da fare</button>
+        <button class="chip" data-filter="draft" aria-pressed="false">Bozza</button>
+        <button class="chip" data-filter="approved" aria-pressed="false">Approvati</button>
+      </div>
+      <div class="rail-list" id="railList"></div>
+      <div class="rail-foot">
+        <div><kbd>J</kbd> <kbd>K</kbd> paragrafo</div>
+        <div><kbd>1</kbd>–<kbd>4</kbd> usa proposta</div>
+        <div><kbd>R</kbd> rigenera · <kbd>Ctrl</kbd>+<kbd>↵</kbd> approva</div>
+      </div>
+    </aside>
+
+    <section class="col side-left" id="colLeft"></section>
+    <section class="center" id="center"></section>
+    <section class="col side-right" id="colRight"></section>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Glossario del progetto</h2>
+    <button class="icon-btn x" id="drawerClose">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="hint">Le 4 proposte ricevono questi termini in ogni chiamata. Un termine usato male crea un avviso nel riquadro.</p>
+    <div id="glossList"></div>
+  </div>
+</aside>
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ dati */
+const GLOSSARY = [
+  {src:"revenue", tgt:"fatturato", note:"Registro finanziario. «Ricavi» solo nelle citazioni."},
+  {src:"earnings", tgt:"utile", note:""},
+  {src:"guidance", tgt:"previsioni", note:"Non lasciare «guidance» in inglese."},
+  {src:"headcount", tgt:"organico", note:"Preferito a «forza lavoro»."},
+  {src:"churn", tgt:"tasso di abbandono", note:""},
+  {src:"net revenue retention", tgt:"retention netta dei ricavi", note:""},
+  {src:"data centres", tgt:"centri dati", note:""},
+  {src:"enterprise", tgt:"enterprise", note:"Non tradurre: è il nome del segmento."},
+  {src:"{anno}", tgt:"{anno}", note:"Segnaposto: deve restare identico."}
+];
+
+const ADVISORS = [
+  {key:"a1", n:1, name:"Letterale",   model:"claude-sonnet-4.5", color:"var(--a1)", temp:0.1},
+  {key:"a2", n:2, name:"Dominio",     model:"gpt-5.1",           color:"var(--a2)", temp:0.3},
+  {key:"a3", n:3, name:"Fluente",     model:"gemini-2.5-pro",    color:"var(--a3)", temp:0.7},
+  {key:"a4", n:4, name:"Terminologo", model:"mistral-large-2",   color:"var(--a4)", temp:0.2}
+];
+
+const SEGMENTS = [
+  {
+    id:1, status:"approved",
+    src:"Revenue reached €48.2 million in 2026, up 23% year over year and ahead of our guidance of €45 million. Growth was driven mainly by the enterprise segment, which now accounts for 61% of total revenue.",
+    draft:"Il fatturato 2026 ha raggiunto 48,2 milioni di euro: +23% sul 2025 e sopra i 45 milioni delle previsioni. La crescita è arrivata soprattutto dal segmento enterprise, che vale oggi il 61% del fatturato totale.",
+    qa:[],
+    proposals:{
+      a1:{text:"I ricavi hanno raggiunto 48,2 milioni di euro nel 2026, in crescita del 23% su base annua e oltre la nostra guidance di 45 milioni di euro. La crescita è stata guidata principalmente dal segmento enterprise, che ora rappresenta il 61% dei ricavi totali.",
+          reason:"Segue l'ordine delle frasi. Lascia «guidance» non tradotto.",
+          ms:940, tokens:412, cost:"$0.004", flags:[{kind:"warn",text:"Glossario: «guidance» → «previsioni»"}]},
+      a2:{text:"Il fatturato 2026 ha toccato 48,2 milioni di euro: +23% sul 2025 e sopra i 45 milioni indicati nelle previsioni. A trainare la crescita è stato soprattutto il segmento enterprise, ora al 61% del fatturato complessivo.",
+          reason:"Registro finanziario: «fatturato», «previsioni». Esplicita l'anno di confronto.",
+          ms:1120, tokens:398, cost:"$0.005", flags:[]},
+      a3:{text:"Nel 2026 i ricavi hanno sfiorato i 48,2 milioni di euro, il 23% in più dell'anno prima e ben oltre i 45 milioni previsti. La spinta è arrivata soprattutto dai clienti enterprise, che oggi valgono il 61% del totale.",
+          reason:"Ricostruisce la frase per una lettura più naturale. «Sfiorato» cambia un po' il senso.",
+          ms:760, tokens:386, cost:"$0.003", flags:[{kind:"warn",text:"«sfiorato» indebolisce «reached»"}]},
+      a4:{text:"Il fatturato ha raggiunto 48,2 milioni di euro nel 2026, con un aumento del 23% rispetto all'anno precedente e un risultato superiore alle previsioni di 45 milioni. La crescita è stata determinata in prevalenza dal segmento enterprise, che rappresenta ora il 61% del fatturato totale.",
+          reason:"Applica il glossario in modo uniforme, nessuna deviazione.",
+          ms:1310, tokens:421, cost:"$0.005", flags:[]}
+    },
+    arbiter:{
+      agree:"Accordo 4/4 su «fatturato» e su «48,2 milioni».",
+      note:"① tiene «guidance» in inglese; ③ usa «sfiorato», più debole di «reached».",
+      sugg:"Il fatturato 2026 ha raggiunto 48,2 milioni di euro, il 23% in più del 2025 e oltre i 45 milioni previsti. La crescita è arrivata soprattutto dal segmento enterprise, oggi il 61% del totale."
+    }
+  },
+  {
+    id:2, status:"approved",
+    src:"We added 1,240 new enterprise customers during the year, while net revenue retention held at 118%. Churn in the small business segment remained higher than expected at 9.4%.",
+    draft:"Nel 2026 abbiamo acquisito 1.240 nuovi clienti enterprise; la retention netta dei ricavi è rimasta al 118%. Nelle piccole imprese il tasso di abbandono è rimasto sopra le attese, al 9,4%.",
+    qa:[],
+    proposals:{
+      a1:{text:"Abbiamo aggiunto 1.240 nuovi clienti enterprise durante l'anno, mentre la net revenue retention è rimasta al 118%. Il churn nel segmento small business è rimasto più alto del previsto, al 9,4%.",
+          reason:"Traduzione parola per parola. Non tocca i termini tecnici.",
+          ms:870, tokens:344, cost:"$0.003", flags:[{kind:"warn",text:"Glossario: «net revenue retention», «churn», «small business» non tradotti"}]},
+      a2:{text:"Nel corso dell'anno abbiamo acquisito 1.240 nuovi clienti enterprise, con una retention netta dei ricavi stabile al 118%. Il tasso di abbandono nel segmento delle piccole imprese resta sopra le attese, al 9,4%.",
+          reason:"Usa il lessico del settore e il glossario.",
+          ms:990, tokens:352, cost:"$0.004", flags:[]},
+      a3:{text:"Sono 1.240 i nuovi clienti enterprise arrivati nell'anno, mentre la retention netta dei ricavi è rimasta al 118%. Nelle piccole imprese il tasso di abbandono è invece salito al 9,4%, più del previsto.",
+          reason:"Più scorrevole. «Invece salito» aggiunge un contrasto che l'originale non ha.",
+          ms:820, tokens:338, cost:"$0.003", flags:[{kind:"warn",text:"«salito»: l'originale non dice che è aumentato"}]},
+      a4:{text:"Sono stati acquisiti 1.240 nuovi clienti enterprise nel corso dell'anno; la retention netta dei ricavi si è mantenuta al 118%. Il tasso di abbandono nel segmento delle piccole imprese è rimasto superiore alle previsioni, al 9,4%.",
+          reason:"Terminologia costante con il paragrafo 1.",
+          ms:1180, tokens:358, cost:"$0.004", flags:[]}
+    }
+  },
+  {
+    id:3, status:"draft",
+    src:"Headcount grew to 412 employees, an increase of 84 people. Most of the new hires joined the product and engineering teams in Milan and Lisbon.",
+    draft:"L'organico è salito a 412 dipendenti, 84 in più. La maggior parte delle nuove assunzioni ha rinforzato i team prodotto e ingegneria di Milano e Lisbona.",
+    qa:[
+      {level:"warn", msg:"Numero «84» senza unità: nell'originale è «84 people»."},
+      {level:"warn", msg:"«Dipendenti» e «organico» nello stesso paragrafo: tieni un solo termine."}
+    ],
+    proposals:{
+      a1:{text:"L'organico è cresciuto fino a 412 dipendenti, con un aumento di 84 persone. La maggior parte delle nuove assunzioni si è unita ai team di prodotto e ingegneria di Milano e Lisbona.",
+          reason:"Struttura fedele all'originale, nessuna ricostruzione.",
+          ms:910, tokens:301, cost:"$0.003", flags:[]},
+      a2:{text:"L'organico sale a 412 persone, 84 in più rispetto all'anno scorso. Le nuove assunzioni hanno riguardato soprattutto i team prodotto e ingegneria di Milano e Lisbona.",
+          reason:"Registro da bilancio. Aggiunge «rispetto all'anno scorso».",
+          ms:1040, tokens:296, cost:"$0.004", flags:[]},
+      a3:{text:"Siamo arrivati a 412 dipendenti, 84 in più. Le nuove leve sono entrate quasi tutte nei team di prodotto e ingegneria di Milano e Lisbona.",
+          reason:"Molto naturale, ma cambia il soggetto.",
+          ms:730, tokens:288, cost:"$0.003", flags:[{kind:"warn",text:"«Nuove leve» è colloquiale per un bilancio"}]},
+      a4:{text:"L'organico raggiunge 412 unità, con 84 inserimenti nell'anno. La maggior parte delle nuove assunzioni è stata destinata ai team prodotto e ingegneria di Milano e Lisbona.",
+          reason:"Uniforma «organico» e «assunzioni» al glossario.",
+          ms:1220, tokens:305, cost:"$0.004", flags:[]}
+    },
+    arbiter:{
+      agree:"Accordo 3/4 su «organico».",
+      note:"③ usa «nuove leve»: registro non adatto a un bilancio.",
+      sugg:"L'organico è salito a 412 persone, 84 in più nell'anno. Le nuove assunzioni hanno riguardato soprattutto i team prodotto e ingegneria di Milano e Lisbona."
+    }
+  },
+  {
+    id:4, status:"todo",
+    src:"Our gross margin improved by 3.1 percentage points to 78.6%, mostly thanks to lower infrastructure costs per customer after the migration to our own data centres.",
+    draft:"",
+    qa:[{level:"warn", msg:"Bozza vuota: questo paragrafo non è ancora tradotto."}],
+    proposals:{
+      a1:{text:"Il nostro margine lordo è migliorato di 3,1 punti percentuali, raggiungendo il 78,6%, soprattutto grazie ai minori costi di infrastruttura per cliente dopo la migrazione ai nostri data centre.",
+          reason:"Fedele. Mantiene «data centre» con grafia inglese.",
+          ms:880, tokens:342, cost:"$0.003", flags:[{kind:"warn",text:"Glossario: «data centre» → «centri dati»"}]},
+      a2:{text:"Il margine lordo è salito di 3,1 punti al 78,6%, grazie soprattutto al calo dei costi di infrastruttura per cliente dopo il passaggio ai nostri centri dati.",
+          reason:"Sintetico, registro finanziario.",
+          ms:1010, tokens:336, cost:"$0.004", flags:[]},
+      a3:{text:"Il margine lordo ha guadagnato 3,1 punti, arrivando al 78,6%: pesa soprattutto il minor costo dell'infrastruttura per cliente dopo la migrazione sui nostri centri dati.",
+          reason:"Cambia la messa a fuoco della frase causale.",
+          ms:740, tokens:330, cost:"$0.003", flags:[]},
+      a4:{text:"Il margine lordo è migliorato di 3,1 punti percentuali, portandosi al 78,6%; il fattore principale è la riduzione dei costi di infrastruttura per cliente dopo la migrazione ai centri dati aziendali.",
+          reason:"Glossario completo, «centri dati aziendali» esplicita «our own».",
+          ms:1290, tokens:349, cost:"$0.005", flags:[]}
+    },
+    arbiter:{
+      agree:"Accordo 4/4 su «centri dati» (① escluso).",
+      note:"① scrive «data centre»: forma ibrida tra le due lingue.",
+      sugg:"Il margine lordo è migliorato di 3,1 punti percentuali, al 78,6%, grazie soprattutto ai minori costi di infrastruttura per cliente dopo la migrazione ai centri dati aziendali."
+    }
+  },
+  {
+    id:5, status:"todo",
+    src:"For 2027 we expect revenue between €61 million and €64 million. This guidance assumes no major slowdown in Europe and the closing of two acquisitions currently under negotiation.",
+    draft:"",
+    qa:[],
+    proposals:{
+      a1:{text:"Per il 2027 prevediamo ricavi tra 61 e 64 milioni di euro. Questa guidance presuppone nessun rallentamento importante in Europa e la chiusura di due acquisizioni attualmente in negoziazione.",
+          reason:"Ordine delle frasi invariato.",
+          ms:960, tokens:318, cost:"$0.003", flags:[{kind:"warn",text:"Glossario: «ricavi» e «guidance» non allineati"}]},
+      a2:{state:"error", err:"timeout dopo 30 s", retryable:true},
+      a3:{text:"Nel 2027 ci aspettiamo ricavi tra 61 e 64 milioni di euro. Le previsioni non contemplano frenate significative in Europa e contano sulla chiusura di due acquisizioni in trattativa.",
+          reason:"«Non contemplano» rende bene «assumes no».",
+          ms:790, tokens:310, cost:"$0.003", flags:[]},
+      a4:{}
+    }
+  },
+  {
+    id:6, status:"todo",
+    src:"The board proposes to keep the full 2026 profit of €4.9 million in the company, to fund the expansion of the sales team in Germany and Spain.",
+    draft:"",
+    qa:[],
+    proposals:{
+      a1:{consulted:false, text:"Il consiglio propone di mantenere l'intero utile 2026 di 4,9 milioni di euro in azienda, per finanziare l'espansione del team vendite in Germania e in Spagna.",
+          reason:"Fedele all'ordine e ai tempi verbali.", ms:900, tokens:301, cost:"$0.003", flags:[]},
+      a2:{consulted:false, text:"Il consiglio di amministrazione propone di non distribuire l'utile 2026 (4,9 milioni) e di reinvestirlo nello sviluppo del team commerciale in Germania e Spagna.",
+          reason:"Esplicita il senso finanziario: utile non distribuito.", ms:1080, tokens:312, cost:"$0.004", flags:[]},
+      a3:{consulted:false, text:"Il CdA propone di lasciare in azienda tutti i 4,9 milioni di utile del 2026, per finanziare la crescita della rete vendite tra Germania e Spagna.",
+          reason:"Più breve e naturale; «CdA» richiede la forma estesa alla prima occorrenza.", ms:760, tokens:292, cost:"$0.003", flags:[{kind:"warn",text:"«CdA» non è mai sciolto nel documento"}]},
+      a4:{consulted:false, text:"Il consiglio propone di destinare a riserva l'intero utile 2026, pari a 4,9 milioni di euro, per finanziare l'ampliamento del team vendite in Germania e Spagna.",
+          reason:"«Destinare a riserva» è la forma tecnica corretta.", ms:1240, tokens:306, cost:"$0.004", flags:[]}
+    }
+  },
+  {
+    id:7, status:"todo",
+    src:"Finally, I want to thank our customers and our people. {anno} was a demanding year, and the results we present today are the product of their work.",
+    draft:"",
+    qa:[{level:"err", msg:"Segnaposto {anno} assente nella bozza."}],
+    proposals:{
+      a1:{text:"Infine, voglio ringraziare i nostri clienti e le nostre persone. {anno} è stato un anno impegnativo, e i risultati che presentiamo oggi sono il frutto del loro lavoro.",
+          reason:"Mantiene il segnaposto e la prima persona.",
+          ms:850, tokens:294, cost:"$0.003", flags:[]},
+      a2:{text:"Da ultimo, un ringraziamento ai nostri clienti e a chi lavora con noi. Il {anno} è stato un anno impegnativo: i risultati che presentiamo oggi nascono dal loro lavoro.",
+          reason:"Registro istituzionale, aggiunge l'articolo davanti al segnaposto.",
+          ms:980, tokens:298, cost:"$0.004", flags:[]},
+      a3:{text:"Un ultimo ringraziamento va ai nostri clienti e alle nostre persone. È stato un anno duro, e i risultati di oggi sono il frutto del loro lavoro.",
+          reason:"Scorre bene, ma perde il segnaposto.",
+          ms:720, tokens:276, cost:"$0.003", flags:[{kind:"err",text:"Segnaposto {anno} perso"}]},
+      a4:{text:"In conclusione, desidero ringraziare i nostri clienti e i nostri collaboratori. Il {anno} è stato un esercizio impegnativo e i risultati presentati oggi sono il prodotto del loro lavoro.",
+          reason:"«Esercizio» è il termine corretto per l'anno di bilancio.",
+          ms:1210, tokens:302, cost:"$0.004", flags:[]}
+    }
+  },
+  {
+    id:8, status:"approved",
+    src:"Note: figures in this document are unaudited and may be revised in the final report.",
+    draft:"Nota: i dati di questo documento non sono certificati e possono essere rivisti nella relazione finale.",
+    qa:[],
+    proposals:{
+      a1:{text:"Nota: le cifre in questo documento non sono certificate e possono essere modificate nella relazione finale.",
+          reason:"Letterale, «figures» reso con «cifre».", ms:640, tokens:186, cost:"$0.002", flags:[]},
+      a2:{text:"Nota: i dati del presente documento non sono sottoposti a revisione contabile e potranno essere modificati nella relazione finale.",
+          reason:"Aggiunge il concetto di revisione contabile, non presente nell'originale.", ms:810, tokens:198, cost:"$0.002", flags:[{kind:"warn",text:"Aggiunge «revisione contabile»: non c'è nell'originale"}]},
+      a3:{text:"Nota bene: i numeri di questo documento non sono certificati e nella relazione finale potrebbero cambiare.",
+          reason:"«Nota bene» cambia il tono della nota.", ms:590, tokens:174, cost:"$0.002", flags:[]},
+      a4:{text:"Nota: i valori riportati nel presente documento non sono certificati e possono essere rettificati nella relazione finale.",
+          reason:"«Rettificati» è più preciso di «rivisti» in ambito contabile.", ms:930, tokens:192, cost:"$0.002", flags:[]}
+    }
+  }
+];
+
+/* ----------------------------------------------------------------- stato */
+const state = {
+  sel: 1,
+  cache: {},          // cache[segmentId][advisorKey] = entry
+  votes: {},          // "segId:advisorKey" -> "up" | "down"
+  diff: true,
+  arbiter: false,
+  filter: "all",
+  timer: null
+};
+
+const $ = (sel) => document.querySelector(sel);
+const byId = (id) => SEGMENTS.find((s) => s.id === id) || SEGMENTS[0];
+const seg = () => byId(state.sel);
+const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
+
+/* --------------------------------------------------------------- utilità */
+function toast(msg){
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  $("#toasts").appendChild(el);
+  setTimeout(() => el.remove(), 2400);
+}
+
+function tokenize(s){ return (s || "").match(/\S+\s*|\s+/g) || []; }
+
+function diffOps(draft, proposal){
+  const A = tokenize(draft), B = tokenize(proposal);
+  const n = A.length, m = B.length;
+  if (!n) return {html: esc(proposal), delta: 0};
+  const dp = [];
+  for (let i = 0; i <= n; i++) dp.push(new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--){
+    for (let j = m - 1; j >= 0; j--){
+      dp[i][j] = A[i].trim() === B[j].trim()
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  let i = 0, j = 0, out = "", delta = 0;
+  const emit = (kind, tok) => {
+    const t = esc(tok);
+    if (kind === "eq") out += t;
+    else if (kind === "ins"){ out += "<ins>" + t + "</ins>"; delta++; }
+    else { out += "<del>" + t + "</del>"; delta++; }
+  };
+  while (i < n && j < m){
+    if (A[i].trim() === B[j].trim()){ emit("eq", A[i]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]){ emit("del", A[i]); i++; }
+    else { emit("ins", B[j]); j++; }
+  }
+  while (i < n){ emit("del", A[i]); i++; }
+  while (j < m){ emit("ins", B[j]); j++; }
+  return {html: out, delta: delta};
+}
+
+const GL_TERMS = ["fatturato","previsioni","organico","utile","enterprise","centri"];
+function glossarize(html){
+  // solo su testo semplice (senza tag): evidenzia i termini del glossario
+  if (html.indexOf("<ins>") === -1 && html.indexOf("<del>") === -1){
+    GL_TERMS.forEach((t) => {
+      const re = new RegExp("(\\b" + t + "\\b)(?![^<]*>)", "gi");
+      html = html.replace(re, '<span class="gl">$1</span>');
+    });
+  }
+  return html;
+}
+
+/* --------------------------------------------------------------- cache */
+function ensureCache(id){
+  if (!state.cache[id]) state.cache[id] = {};
+  return state.cache[id];
+}
+
+function loadSegment(id){
+  const s = byId(id);
+  const cache = ensureCache(id);
+  ADVISORS.forEach((adv, i) => {
+    const p = s.proposals[adv.key];
+    if (!p || !p.text){                   // riquadro mai consultato
+      if (p) cache[adv.key] = {state:"idle"};
+      return;
+    }
+    if (cache[adv.key]) return;           // già in cache
+    if (p.consulted === false){ cache[adv.key] = {state:"idle"}; return; }
+    if (p.state === "error"){ cache[adv.key] = {state:"error", err:p.err}; return; }
+    cache[adv.key] = {state:"loading"};
+    setTimeout(() => {
+      if (state.cache[id] && state.cache[id][adv.key] && state.cache[id][adv.key].state === "loading"){
+        state.cache[id][adv.key] = Object.assign({state:"ready", cached:true}, p);
+        if (state.sel === id) renderAdvisors();
+      }
+    }, 420 + i * 170);
+  });
+}
+
+/* ------------------------------------------------------------- parti UI */
+function renderRail(){
+  const list = $("#railList");
+  const f = state.filter;
+  const items = SEGMENTS.filter((s) => f === "all" || s.status === f);
+  list.innerHTML = items.map((s) => {
+    const warn = (s.qa || []).some((q) => q.level !== "err");
+    const erro = (s.qa || []).some((q) => q.level === "err");
+    const marks = (erro ? '<span class="errormark" title="Errore QA">▲</span>' : "")
+                + (warn ? '<span class="warnmark" title="Avviso QA">⚠</span>' : "");
+    return `<button class="seg" data-id="${s.id}" aria-current="${s.id === state.sel}">
+      <span class="idx">${String(s.id).padStart(2,"0")}</span>
+      <span class="snip">${esc(s.src)}</span>
+      <span class="marks">${marks}<span class="st ${s.status}"></span></span>
+    </button>`;
+  }).join("") || '<p class="hint" style="padding:8px">Nessun segmento in questo filtro.</p>';
+  $("#railCount").textContent = SEGMENTS.length;
+  list.querySelectorAll(".seg").forEach((b) => {
+    b.addEventListener("click", () => select(+b.dataset.id));
+  });
+  const cur = list.querySelector('[aria-current="true"]');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block:"nearest"});
+}
+
+function updateProgress(){
+  const done = SEGMENTS.filter((s) => s.status === "approved").length;
+  $("#progTxt").innerHTML = `<b>${done}</b>/${SEGMENTS.length} approvati`;
+  $("#progFill").style.width = (done / SEGMENTS.length * 100) + "%";
+}
+
+function statusPill(status){
+  const map = {approved:"Approvata", draft:"Bozza", todo:"Da tradurre"};
+  return `<span class="pill ${status}">${map[status]}</span>`;
+}
+
+function renderCenter(){
+  const s = seg();
+  const qa = s.qa || [];
+  const errs = qa.filter((q) => q.level === "err").length;
+  const warns = qa.length - errs;
+  let qaBtn = `<span class="qa-btn clean">✓ QA</span>`;
+  if (errs) qaBtn = `<button class="qa-btn err" id="qaBtn">▲ ${errs + warns}</button>`;
+  else if (warns) qaBtn = `<button class="qa-btn" id="qaBtn">⚠ ${warns}</button>`;
+
+  const arb = state.arbiter && s.arbiter ? `
+    <div class="arbiter">
+      <div>
+        <span class="badge">Arbitro</span>
+        <div class="agree" style="margin-top:5px"><b>${esc(s.arbiter.agree)}</b> ${esc(s.arbiter.note)}</div>
+        <div class="sugg">${glossarize(esc(s.arbiter.sugg))}</div>
+      </div>
+      <div class="actions"><button class="btn small" id="useArb">Usa sintesi</button></div>
+    </div>` : "";
+
+  $("#center").style.gridTemplateRows = state.arbiter && s.arbiter
+    ? "minmax(0,1fr) minmax(0,1fr) auto" : "minmax(0,1fr) minmax(0,1fr)";
+
+  $("#center").innerHTML = `
+    <section class="panel src-panel">
+      <div class="panel-head">
+        <span class="label">Originale</span>
+        <span class="meta">§${String(s.id).padStart(2,"0")} / ${SEGMENTS.length}</span>
+        <span class="meta" style="color:var(--faint)">· EN</span>
+        <div class="src-tools">
+          ${qaBtn}
+          <button class="icon-btn" id="prevBtn" title="Paragrafo precedente (K)">‹</button>
+          <button class="icon-btn" id="nextBtn" title="Paragrafo successivo (J)">›</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <p class="src-text">${esc(s.src)}</p>
+      </div>
+      <div class="panel-foot">
+        <span class="meta">${words(s.src)} parole · ${esc(s.src.length)} caratteri</span>
+        ${statusPill(s.status)}
+      </div>
+    </section>
+
+    <section class="panel approved">
+      <div class="panel-head">
+        <span class="label">Traduzione approvata</span>
+        <span class="meta">· IT</span>
+        ${statusPill(s.status)}
+      </div>
+      <div class="panel-body">
+        <textarea class="draft-input" id="draftInput" spellcheck="false"
+          placeholder="Nessuna bozza. Usa una proposta (tasti 1–4) o scrivi qui la tua traduzione…">${esc(s.draft)}</textarea>
+      </div>
+      <div class="panel-foot">
+        <span class="foot-note" id="draftCount">${words(s.draft)} parole</span>
+        <button class="btn small" id="approveBtn">Approva <span class="meta" style="color:inherit;opacity:.7">⌘↵</span></button>
+      </div>
+    </section>
+    ${arb}`;
+
+  // eventi
+  $("#prevBtn").addEventListener("click", () => move(-1));
+  $("#nextBtn").addEventListener("click", () => move(1));
+  $("#approveBtn").addEventListener("click", approve);
+  const ta = $("#draftInput");
+  ta.addEventListener("input", onDraftInput);
+  const qb = $("#qaBtn");
+  if (qb) qb.addEventListener("click", showQA);
+  const ua = $("#useArb");
+  if (ua) ua.addEventListener("click", () => { setDraft(s.arbiter.sugg, "Sintesi dell'arbitro inserita"); });
+}
+
+function showQA(){
+  const qa = seg().qa || [];
+  if (!qa.length){ toast("Nessun avviso QA su questo paragrafo."); return; }
+  toast(qa.map((q) => (q.level === "err" ? "▲ " : "⚠ ") + q.msg).join("  ·  "));
+}
+
+function onDraftInput(){
+  const s = seg();
+  s.draft = $("#draftInput").value;
+  s.status = "draft";
+  $("#draftCount").textContent = words(s.draft) + " parole";
+  const pill = document.querySelector(".approved .panel-head .pill");
+  if (pill){ pill.className = "pill draft"; pill.textContent = "Bozza"; }
+  updateProgress();
+  renderRail();
+  clearTimeout(state.timer);
+  state.timer = setTimeout(renderAdvisors, 220);
+}
+
+function setDraft(text, msg){
+  const s = seg();
+  s.draft = text;
+  s.status = "draft";
+  const ta = $("#draftInput");
+  if (ta){
+    ta.value = text;
+    ta.focus();
+    $("#draftCount").textContent = words(text) + " parole";
+  }
+  renderAll();
+  const ta2 = $("#draftInput");
+  if (ta2){ ta2.focus(); ta2.setSelectionRange(text.length, text.length); }
+  if (msg) toast(msg);
+}
+
+function approve(){
+  const s = seg();
+  if (!s.draft.trim()){ toast("Scrivi o usa una proposta prima di approvare."); return; }
+  const errs = (s.qa || []).filter((q) => q.level === "err");
+  s.status = "approved";
+  updateProgress();
+  renderRail();
+  renderCenter();
+  toast(errs.length ? "Paragrafo approvato con 1 avviso QA aperto." : "Paragrafo approvato.");
+  const next = SEGMENTS.find((x) => x.id > s.id && x.status !== "approved");
+  if (next) setTimeout(() => select(next.id), 420);
+}
+
+function renderAdvisors(){
+  const s = seg();
+  const draft = s.draft || "";
+  $("#colLeft").innerHTML = ADVISORS.slice(0, 2).map((adv) => card(adv, s, draft)).join("");
+  $("#colRight").innerHTML = ADVISORS.slice(2).map((adv) => card(adv, s, draft)).join("");
+  bindCards();
+}
+
+function card(adv, s, draft){
+  const entry = (state.cache[s.id] || {})[adv.key];
+  const vote = state.votes[s.id + ":" + adv.key];
+  const head = `<div class="adv-head">
+      <span class="num" style="background:${adv.color}">${adv.n}</span>
+      <span class="adv-name">${adv.name}</span>
+      <span class="adv-model">${adv.model}</span>
+      <span class="adv-right">${
+        entry && entry.state === "ready" && entry.cached ? '<span class="cachechip">cache</span>' : ""
+      }<span class="meta">${entry && entry.state === "ready" ? entry.ms + " ms" : ""}</span></span>
+    </div>`;
+
+  let body = "", foot = "", cls = "";
+
+  if (!entry || entry.state === "idle"){
+    cls = "idle";
+    body = `<div class="adv-state">
+        <div class="t">Non consultato</div>
+        <div class="s">Questo assistente non ha ancora tradotto il paragrafo §${String(s.id).padStart(2,"0")}.</div>
+        <button class="btn small" data-consult="${adv.key}">Consulta</button>
+      </div>`;
+  } else if (entry.state === "loading"){
+    cls = "loading";
+    body = `<div class="sk" style="width:96%"></div><div class="sk" style="width:88%"></div>
+            <div class="sk" style="width:93%"></div><div class="sk" style="width:54%"></div>
+            <div class="reason" style="margin-top:4px;color:var(--faint)">traduzione in corso…</div>`;
+  } else if (entry.state === "error"){
+    cls = "error";
+    body = `<div class="adv-state">
+        <div class="t" style="color:var(--err)">Errore: ${esc(entry.err)}</div>
+        <div class="s">La prossima chiamata riparte da qui. Le altre proposte restano valide.</div>
+        <button class="btn small" data-regen="${adv.key}">Riprova</button>
+      </div>`;
+  } else {
+    const d = state.diff && draft.trim() ? diffOps(draft, entry.text) : {html: esc(entry.text), delta: 0};
+    const flags = (entry.flags || []).map((f) =>
+      `<div class="flag ${f.kind === "err" ? "err" : ""}">${f.kind === "err" ? "▲" : "⚠"} ${esc(f.text)}</div>`).join("");
+    body = `<p class="adv-text">${glossarize(d.html)}</p>
+      ${(entry.flags || []).length ? `<div class="flags">${flags}</div>` : ""}
+      <div class="reason"><b>Motivo.</b> ${esc(entry.reason)}</div>`;
+    foot = `<div class="adv-foot">
+        <button class="btn small" data-use="${adv.key}" title="Inserisci nell'editor">Usa</button>
+        <button class="icon-btn" data-regen="${adv.key}" title="Rigenera">↻</button>
+        <button class="icon-btn vote-btn" data-up="${adv.key}" aria-pressed="${vote === "up"}" title="Buona proposta">👍</button>
+        <button class="icon-btn vote-btn no" data-down="${adv.key}" aria-pressed="${vote === "down"}" title="Proposta debole">👎</button>
+        ${
+          state.diff && draft.trim() && d.delta
+            ? `<span class="dlt" title="Differenze rispetto alla bozza">Δ ${d.delta}</span>`
+            : `<span class="dlt">${entry.cost || ""}</span>`
+        }
+      </div>`;
+  }
+
+  return `<section class="panel adv ${cls}" data-adv="${adv.key}">${head}
+      <div class="adv-body">${body}</div>${foot}</section>`;
+}
+
+function bindCards(){
+  document.querySelectorAll("[data-use]").forEach((b) => b.addEventListener("click", () => useProposal(b.dataset.use)));
+  document.querySelectorAll("[data-regen]").forEach((b) => b.addEventListener("click", () => regen(b.dataset.regen)));
+  document.querySelectorAll("[data-consult]").forEach((b) => b.addEventListener("click", () => consult(b.dataset.consult)));
+  document.querySelectorAll("[data-up]").forEach((b) => b.addEventListener("click", () => voteOn(b.dataset.up, "up")));
+  document.querySelectorAll("[data-down]").forEach((b) => b.addEventListener("click", () => voteOn(b.dataset.down, "down")));
+}
+
+function useProposal(key){
+  const s = seg();
+  const entry = (state.cache[s.id] || {})[key];
+  if (!entry || entry.state !== "ready"){ toast("Questa proposta non è pronta."); return; }
+  const adv = ADVISORS.find((a) => a.key === key);
+  setDraft(entry.text, `Proposta ${adv.n} (${adv.name}) inserita nell'editor.`);
+}
+
+function consult(key){
+  const s = seg();
+  const p = s.proposals[key];
+  if (!p || !p.text){ toast("Nessun dato per questo assistente."); return; }
+  const cache = ensureCache(s.id);
+  cache[key] = {state:"loading"};
+  renderAdvisors();
+  setTimeout(() => {
+    if (cache[key] && cache[key].state === "loading"){
+      cache[key] = Object.assign({state:"ready", cached:false}, p);
+      if (state.sel === s.id) renderAdvisors();
+      toast("Proposta caricata dal modello (simulazione).");
+    }
+  }, 900);
+}
+
+function regen(key, quiet){
+  const s = seg();
+  const cache = ensureCache(s.id);
+  cache[key] = {state:"loading"};
+  renderAdvisors();
+  setTimeout(() => {
+    if (!cache[key] || cache[key].state !== "loading") return;
+    cache[key] = {state:"ready", cached:false,
+      text:"Traduzione rigenerata con la nota «più formale, tieni i termini del glossario».",
+      reason:"Seconda passata con nota del traduttore.", ms:1180, tokens:404, cost:"$0.005", flags:[]};
+    if (state.sel === s.id) renderAdvisors();
+  }, 950);
+  if (!quiet) toast("Rigenerazione avviata.");
+}
+
+function regenAll(){
+  ["a1","a2","a3","a4"].forEach((k, i) => setTimeout(() => regen(k, true), i * 140));
+  toast("Rigenero le 4 proposte con la nota del traduttore.");
+}
+
+function voteOn(key, dir){
+  const k = state.sel + ":" + key;
+  state.votes[k] = state.votes[k] === dir ? null : dir;
+  renderAdvisors();
+  if (state.votes[k]) toast(dir === "up" ? "Voto positivo registrato." : "Voto negativo registrato. Nota utile per la prossima chiamata.");
+}
+
+/* --------------------------------------------------------------- azioni */
+function select(id){
+  if (state.sel === id && state.cache[id]) { /* rien */ }
+  state.sel = id;
+  loadSegment(id);
+  renderRail();
+  renderCenter();
+  renderAdvisors();
+  $("#rail").classList.remove("on");
+}
+
+function move(delta){
+  const i = SEGMENTS.findIndex((s) => s.id === state.sel);
+  const next = SEGMENTS[Math.min(SEGMENTS.length - 1, Math.max(0, i + delta))];
+  if (next) select(next.id);
+}
+
+function renderAll(){
+  renderRail();
+  renderCenter();
+  renderAdvisors();
+  updateProgress();
+}
+
+/* ------------------------------------------------------------ glossario */
+function renderGlossary(){
+  $("#glossList").innerHTML = GLOSSARY.map((g) => `
+    <div class="gloss-row">
+      <span class="src">${esc(g.src)}</span>
+      <span class="tgt">${esc(g.tgt)}</span>
+      ${g.note ? `<span class="note">${esc(g.note)}</span>` : ""}
+    </div>`).join("");
+}
+
+function openDrawer(){
+  $("#drawer").classList.add("on");
+  $("#drawer").removeAttribute("aria-hidden");
+  $("#backdrop").classList.add("on");
+}
+function closeDrawer(){
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  $("#drawer").classList.remove("on");
+  $("#drawer").setAttribute("aria-hidden", "true");
+  $("#backdrop").classList.remove("on");
+}
+
+/* --------------------------------------------------------------- eventi */
+$("#glossBtn").addEventListener("click", openDrawer);
+$("#drawerClose").addEventListener("click", closeDrawer);
+$("#backdrop").addEventListener("click", () => {
+  closeDrawer();
+  $("#rail").classList.remove("on");
+  $("#exportMenu").classList.remove("on");
+});
+$("#railToggle").addEventListener("click", () => {
+  $("#rail").classList.toggle("on");
+  $("#backdrop").classList.toggle("on");
+});
+$("#diffToggle").addEventListener("click", (e) => {
+  state.diff = !state.diff;
+  e.currentTarget.setAttribute("aria-pressed", String(state.diff));
+  renderAdvisors();
+  toast(state.diff ? "Differenze attive." : "Differenze nascoste.");
+});
+$("#arbToggle").addEventListener("click", (e) => {
+  state.arbiter = !state.arbiter;
+  e.currentTarget.setAttribute("aria-pressed", String(state.arbiter));
+  renderCenter();
+  if (state.arbiter && !seg().arbiter) toast("L'arbitro non ha ancora una sintesi per questo paragrafo.");
+});
+$("#exportBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("#exportMenu").classList.toggle("on");
+});
+document.querySelectorAll("#exportMenu button").forEach((b) => {
+  b.addEventListener("click", () => {
+    $("#exportMenu").classList.remove("on");
+    toast("Mockup: export non attivo (" + b.textContent + ").");
+  });
+});
+document.addEventListener("click", () => $("#exportMenu").classList.remove("on"));
+$("#filters").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-filter]");
+  if (!b) return;
+  state.filter = b.dataset.filter;
+  document.querySelectorAll("#filters .chip").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+  renderRail();
+});
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  const typing = t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT");
+  if (e.key === "Escape"){ closeDrawer(); $("#rail").classList.remove("on"); $("#exportMenu").classList.remove("on"); return; }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); approve(); return; }
+  if (typing) return;
+  if (e.key === "j" || e.key === "J" || e.key === "ArrowDown"){ e.preventDefault(); move(1); return; }
+  if (e.key === "k" || e.key === "K" || e.key === "ArrowUp"){ e.preventDefault(); move(-1); return; }
+  if (["1","2","3","4"].indexOf(e.key) !== -1){ e.preventDefault(); useProposal("a" + e.key); return; }
+  if (e.key === "r" || e.key === "R"){ e.preventDefault(); regenAll(); }
+});
+
+/* ----------------------------------------------------------------- avvio */
+renderGlossary();
+renderAll();
+select(1);
+</script>
+</body>
+</html>

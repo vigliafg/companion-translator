@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion Translator — Alice</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="1" y="1" width="20" height="20" rx="6" fill="#1F4E4A"/>
+        <path d="M6.5 6.5h9M6.5 11h9M6.5 15.5h5" stroke="#F4F1EB" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">Companion Translator</span>
+    </div>
+    <div class="doc">
+      <span class="doc-title" id="docTitle">—</span>
+      <span class="langs" id="langs"><b>EN</b> → <b>IT</b></span>
+    </div>
+    <div class="spacer"></div>
+    <div class="prog">
+      <div class="bar"><div class="fill" id="progFill" style="width:0%"></div></div>
+      <span class="txt" id="progTxt">0/0</span>
+    </div>
+    <span class="prov" id="prov">—</span>
+    <button class="btn primary" id="askBtn">Chiedi agli aiutanti</button>
+  </header>
+
+  <main class="workspace">
+    <aside class="rail">
+      <div class="rail-head"><span class="lbl">Paragrafi</span><span class="n" id="railN">0</span></div>
+      <div class="rail-list" id="railList"></div>
+    </aside>
+
+    <section class="center">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="lbl">Originale</span>
+          <span class="meta" id="srcMeta">—</span>
+          <span class="meta push">sola lettura</span>
+        </div>
+        <div class="panel-body"><div class="src-text" id="srcText"></div></div>
+      </div>
+
+      <div class="panel" id="apPanel">
+        <div class="panel-head">
+          <span class="lbl">Traduzione approvata</span>
+          <span class="meta push" id="apMeta"></span>
+        </div>
+        <div class="ap-body"><div class="ap-text" id="apText" contenteditable="true" spellcheck="false"></div></div>
+        <div class="legend" id="legend"></div>
+        <div class="panel-foot">
+          <span class="note" id="apNote">Scrivi qui: salvo quando esci dalla casella.</span>
+          <button class="btn small" id="resetBtn">Ricomincia</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="aiuto">
+      <div class="aiuto-head"><span class="lbl">Chi aiuta</span><span class="meta">1 per volta</span></div>
+      <div class="rows" id="rows"></div>
+      <div class="credits" id="credits"></div>
+    </aside>
+
+    <aside class="integ">
+      <div class="integ-head"><span class="lbl">Integrazione</span><span class="pill todo" id="apPill">Vuoto</span></div>
+      <div class="integ-body" id="integBody"></div>
+      <div class="integ-foot" id="integFoot"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="pop" id="pop" role="dialog" aria-label="Proposte"></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

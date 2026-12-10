@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion Translator — Interazioni (Alice)</title>
+<style>
+  :root{
+    --paper:#F4F1EB; --card:#FFFDFA; --ink:#1D1A17; --ink-soft:#3B352F;
+    --muted:#6E665D; --faint:#9A9187; --line:#E2DAD0; --line-2:#D3C9BC;
+    --teal:#1F4E4A; --teal-2:#2C6A64; --teal-soft:#E7EFEC;
+    --a1:#5B6ABF; --a2:#B4553A; --a3:#2F7F72; --a4:#7A4E7E;
+    --ok:#2E6B45; --ok-soft:#E6EFE6; --warn:#9A5B18; --warn-soft:#FBF0E1;
+    --err:#A33A34; --err-soft:#F8E7E5; --blue:#3C5480; --blue-soft:#EAF0F9;
+    --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --r:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--ui);font-size:13px;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
+  .app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* top bar */
+  .topbar{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:12px;padding:0 14px;
+    background:rgba(255,253,250,.92);border-bottom:1px solid var(--line);position:relative;z-index:30}
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand-name{font-weight:650;letter-spacing:-.01em;font-size:13.5px;white-space:nowrap}
+  .doc-chip{display:flex;align-items:center;gap:8px;padding-left:14px;border-left:1px solid var(--line);min-width:0}
+  .doc-title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .langs{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--muted);
+    background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
+  .langs b{color:var(--ink);font-weight:600}
+  .spacer{flex:1}
+  .progress{display:flex;align-items:center;gap:9px;white-space:nowrap}
+  .progress .bar{width:96px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+  .progress .fill{height:100%;background:var(--teal);border-radius:99px;transition:width .35s ease}
+  .progress .txt{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .progress .txt b{color:var(--ink)}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;
+    border:1px solid var(--line-2);background:var(--card);font-size:12.5px;font-weight:550;transition:.15s}
+  .btn:hover{border-color:var(--faint);background:#fff}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:#F6F3EE}
+  .btn.primary:hover{background:var(--teal-2);border-color:var(--teal-2)}
+  .btn.small{height:26px;padding:0 9px;font-size:11.5px}
+  .tag{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:999px;
+    border:1px solid var(--line);background:var(--paper);font-size:11.5px;font-weight:550;color:var(--muted)}
+  .toggle{cursor:pointer;user-select:none}
+  .toggle[aria-pressed="true"]{background:var(--teal-soft);border-color:#BED4CE;color:var(--teal)}
+  .toggle .dot{width:6px;height:6px;border-radius:99px;background:var(--line-2)}
+  .toggle[aria-pressed="true"] .dot{background:var(--teal)}
+  .mock-badge{font-family:var(--mono);font-size:10px;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--warn);background:var(--warn-soft);border:1px solid #F0DCC0;border-radius:999px;padding:3px 8px;white-space:nowrap}
+  #railToggle{display:none}
+
+  /* guide */
+  .guide{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:7px 14px;
+    background:linear-gradient(180deg,#EAF2EF,#E3EDE9);border-bottom:1px solid #C6D8D2;z-index:25}
+  .guide .step-n{font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--teal);
+    background:#fff;border:1px solid #C6D8D2;border-radius:5px;padding:2px 6px;white-space:nowrap}
+  .guide .gt{min-width:0}
+  .guide .gt b{font-size:12.5px;letter-spacing:-.01em}
+  .guide .gt span{display:block;font-size:11.5px;color:#3D5A55;line-height:1.4;margin-top:1px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .guide .arrows{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+  .guide .dots{display:flex;gap:4px;margin-right:4px}
+  .guide .dots i{width:6px;height:6px;border-radius:99px;background:#B9CEC7}
+  .guide .dots i.on{background:var(--teal);transform:scale(1.25)}
+  .guide .btn{height:26px;padding:0 9px;font-size:11.5px;background:#fff}
+
+  /* workspace */
+  .workspace{flex:1;min-height:0;display:grid;
+    grid-template-columns:220px minmax(230px,.95fr) minmax(340px,1.25fr) minmax(230px,.95fr)}
+  .col{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px;min-height:0}
+  .col.side-left{border-right:1px solid var(--line)}
+  .col.side-right{border-left:1px solid var(--line)}
+  .center{display:grid;grid-template-rows:minmax(0,1.1fr) minmax(0,1fr) auto;gap:10px;padding:10px;min-height:0}
+
+  /* rail */
+  .rail{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+  .rail-head{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 8px}
+  .label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .rail-head .n{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .filters{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px 10px}
+  .chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:2px 7px;
+    font-size:10.5px;color:var(--muted);font-weight:550;line-height:1.5}
+  .chip[aria-pressed="true"]{background:var(--card);border-color:var(--line-2);color:var(--ink)}
+  .rail-list{flex:1;min-height:0;overflow:auto;padding:0 8px 12px;display:flex;flex-direction:column;gap:2px}
+  .seg{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:start;padding:7px 8px;
+    border-radius:9px;border:1px solid transparent;background:transparent;text-align:left;width:100%}
+  .seg:hover{background:rgba(255,253,250,.75);border-color:var(--line)}
+  .seg[aria-current="true"]{background:var(--card);border-color:var(--line-2);box-shadow:0 1px 2px rgba(29,26,23,.05)}
+  .seg .idx{font-family:var(--mono);font-size:10.5px;color:var(--faint);padding-top:2px}
+  .seg .snip{font-size:11.5px;line-height:1.4;color:var(--ink-soft);display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .seg .marks{display:flex;align-items:center;gap:4px;padding-top:2px}
+  .st{width:7px;height:7px;border-radius:99px;border:1px solid var(--line-2);background:transparent;flex:none}
+  .st.approved{background:var(--ok);border-color:var(--ok)}
+  .st.draft{background:var(--warn);border-color:var(--warn)}
+  .rail-foot{padding:8px 14px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--faint);line-height:1.5}
+  kbd{font-family:var(--mono);font-size:10px;background:var(--card);border:1px solid var(--line-2);
+    border-bottom-width:2px;border-radius:4px;padding:1px 4px;color:var(--ink-soft)}
+
+  /* panels */
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    display:flex;flex-direction:column;min-height:0;box-shadow:0 1px 2px rgba(29,26,23,.04);position:relative}
+  .panel-head{display:flex;align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid var(--line);min-height:36px;flex:0 0 auto}
+  .panel-body{padding:12px 15px;overflow:auto;min-height:0;flex:1}
+  .panel-foot{display:flex;align-items:center;gap:8px;padding:7px 11px;border-top:1px solid var(--line);
+    flex:0 0 auto;background:linear-gradient(180deg,rgba(244,241,235,0),rgba(244,241,235,.55))}
+  .meta{font-family:var(--mono);font-size:10.5px;color:var(--faint);white-space:nowrap}
+  .pill{font-size:10.5px;font-weight:600;border-radius:999px;padding:2px 7px;border:1px solid transparent;white-space:nowrap}
+  .pill.approved{background:var(--ok-soft);color:var(--ok);border-color:#CBDCCB}
+  .pill.draft{background:var(--warn-soft);color:var(--warn);border-color:#EFDCC0}
+  .pill.todo{background:#EFEBE4;color:var(--muted);border-color:var(--line-2)}
+  .src-text{font-family:var(--serif);font-size:16px;line-height:1.55;margin:0;color:var(--ink)}
+  .src-text p{margin:0 0 9px}
+  .src-text p:last-child{margin:0}
+  .draft-input{width:100%;height:100%;border:0;background:transparent;resize:none;outline:none;
+    font-family:var(--serif);font-size:16px;line-height:1.55;color:var(--ink);padding:12px 15px}
+  .draft-input::placeholder{color:var(--faint);font-style:italic}
+  .approved .panel-body{padding:0;display:flex}
+  .foot-note{font-size:11px;color:var(--faint);margin-right:auto}
+  .verdict{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600}
+  .verdict.ok{color:var(--ok)} .verdict.warn{color:var(--warn)} .verdict.err{color:var(--err)}
+  .qa-btn{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:6px;
+    font-size:11px;font-weight:600;border:1px solid #EFDCC0;background:var(--warn-soft);color:var(--warn)}
+  .qa-btn.err{border-color:#EBC9C5;background:var(--err-soft);color:var(--err)}
+  .qa-btn.clean{border-color:#CBDCCB;background:var(--ok-soft);color:var(--ok)}
+
+  /* arbiter preview */
+  .arb-preview{padding:12px 15px;font-family:var(--serif);font-size:16.5px;line-height:1.62;overflow:auto;width:100%}
+  .new{background:#F4EEFA;border-bottom:1.5px dashed #7A4E7E;border-radius:2px;padding:0 1px}
+  .arb-legend{font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-right:auto}
+  .arb-legend .sw{width:14px;height:10px;background:#F4EEFA;border-bottom:1.5px dashed #7A4E7E;border-radius:2px}
+  .pct{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:5px;white-space:nowrap}
+  .pct.bad{background:var(--err-soft);color:var(--err);border:1px solid #EBC9C5}
+  .pct.ok{background:var(--ok-soft);color:var(--ok);border:1px solid #CBDCCB}
+
+  /* advisor card */
+  .adv{overflow:visible}
+  .adv-head{display:flex;align-items:center;gap:7px;padding:7px 10px;border-bottom:1px solid var(--line);min-height:36px}
+  .num{width:19px;height:19px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:10.5px;font-weight:700;color:#fff;background:var(--a1);flex:none}
+  .adv-name{font-size:12.5px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;border:0;background:transparent;padding:0;
+    border-bottom:1px dashed transparent}
+  .adv-name:hover{border-bottom-color:var(--line-2)}
+  .adv-right{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+  .cachechip{font-family:var(--mono);font-size:9.5px;letter-spacing:.03em;text-transform:uppercase;
+    color:var(--teal);background:var(--teal-soft);border-radius:4px;padding:1px 4px}
+  .adv-meta{padding:5px 10px 0;font-size:10px;color:var(--faint);font-family:var(--mono);letter-spacing:.02em}
+  .adv-meta b{color:var(--ink-soft);font-weight:600}
+  .adv-body{padding:8px 11px 10px;overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:8px}
+  .adv-text{font-family:var(--serif);font-size:14.5px;line-height:1.55;margin:0;color:var(--ink)}
+  .reason{font-size:11.5px;line-height:1.45;color:var(--muted);padding-left:8px;border-left:2px solid var(--line-2)}
+  .reason b{color:var(--ink-soft);font-weight:600}
+  .flag{font-size:11px;line-height:1.35;padding:3px 6px;border-radius:5px;
+    background:var(--warn-soft);color:#7D4A12;border:1px solid #EFDCC0;margin-top:5px}
+  .adv-foot{display:flex;align-items:center;gap:3px;padding:6px 8px;border-top:1px solid var(--line);
+    background:rgba(244,241,235,.5);flex:0 0 auto}
+  .dlt{font-family:var(--mono);font-size:10px;color:var(--faint);margin-left:auto;padding-right:2px}
+  .adv.idle{background:#FCFAF6}
+  .adv-state{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:2px 0}
+  .adv-state .t{font-size:12.5px;font-weight:650}
+  .adv-state .s{font-size:11.5px;color:var(--muted);line-height:1.45}
+
+  /* sportello popover */
+  .pop{position:absolute;left:8px;right:8px;top:32px;z-index:40;background:#fff;border:1px solid var(--line-2);
+    border-radius:10px;box-shadow:0 12px 28px rgba(29,26,23,.16);padding:10px 11px}
+  .pop .pop-q{font-size:11.5px;color:var(--muted);margin:0 0 6px}
+  .pop .pop-q b{color:var(--ink)}
+  .pop .pop-a{font-size:12px;line-height:1.5;color:var(--ink-soft);margin:0 0 8px}
+  .pop .row{display:flex;gap:6px;align-items:center}
+  .pop .x{margin-left:auto}
+
+  /* chat */
+  .chat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;
+    box-shadow:0 1px 2px rgba(29,26,23,.04);overflow:hidden;flex:0 0 auto}
+  .chat-msgs{max-height:0;overflow:auto;padding:0 12px;transition:max-height .22s ease,padding .22s ease}
+  .chat.open .chat-msgs{max-height:290px;padding:10px 12px 4px}
+  .chat-bar{display:flex;align-items:center;gap:8px;padding:7px 9px;border-top:1px solid transparent}
+  .chat.open .chat-bar{border-top-color:var(--line)}
+  .chat-tag{font-family:var(--mono);font-size:10px;color:var(--teal);background:var(--teal-soft);
+    border:1px solid #C6D8D2;border-radius:5px;padding:2px 6px;white-space:nowrap}
+  .chat-input{flex:1;border:0;background:transparent;outline:none;font-family:inherit;font-size:12.5px;color:var(--ink);min-width:0}
+  .chat-input::placeholder{color:var(--faint)}
+  .msg{display:flex;gap:7px;margin-bottom:9px}
+  .msg .who{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding-top:3px;width:34px;flex:none}
+  .msg .tx{font-size:12.5px;line-height:1.5;color:var(--ink-soft);background:var(--paper);border:1px solid var(--line);
+    border-radius:8px;padding:6px 9px;max-width:100%}
+  .msg.me .tx{background:var(--teal-soft);border-color:#C6D8D2;color:#20403C}
+  .msg.sys .tx{background:transparent;border:1px dashed var(--line-2);color:var(--muted);font-size:11.5px}
+  .act{border:1px solid #C7D5EA;background:var(--blue-soft);border-radius:9px;padding:8px 10px;margin:6px 0 0}
+  .act .t{font-size:12px;font-weight:650;color:#26384F}
+  .act .s{font-size:11px;color:#4B5C74;line-height:1.45;margin-top:2px}
+  .act .row{display:flex;gap:6px;margin-top:7px}
+  .act.done{opacity:.6}
+  .act.done .row{display:none}
+  .act .done-line{font-size:11px;font-weight:700;color:var(--ok);margin-top:6px}
+  .act.ask{border-color:#D5C3DC;background:#F7F1FA}
+  .act.ask .t{color:#4E2E56}
+
+  /* drawers */
+  .backdrop{position:fixed;inset:0;background:rgba(29,26,23,.28);opacity:0;pointer-events:none;transition:.18s;z-index:48}
+  .backdrop.on{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,94vw);background:var(--card);
+    border-left:1px solid var(--line-2);box-shadow:-12px 0 32px rgba(29,26,23,.1);
+    transform:translateX(101%);transition:transform .22s cubic-bezier(.3,.8,.4,1);z-index:49;display:flex;flex-direction:column}
+  .drawer.on{transform:none}
+  .drawer.wide{width:min(520px,96vw)}
+  .drawer-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .drawer-head h2{margin:0;font-size:13.5px;font-weight:650;letter-spacing:-.01em}
+  .drawer-head .x{margin-left:auto}
+  .drawer-body{padding:14px 16px;overflow:auto}
+  .icon-btn{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;
+    border:1px solid transparent;background:transparent;color:var(--muted);font-size:13px;line-height:1}
+  .icon-btn:hover{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .gloss-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .gloss-row .src{font-family:var(--serif);font-size:14px;color:var(--ink)}
+  .gloss-row .tgt{font-family:var(--serif);font-size:14px;color:var(--teal-2)}
+  .gloss-row.banned .tgt{color:var(--err);text-decoration:line-through}
+  .gloss-row .note{grid-column:1/-1;font-size:11px;color:var(--faint);margin-top:-4px}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.5;margin:0 0 12px}
+  .reg-head{display:grid;grid-template-columns:48px 1fr 78px;gap:8px;padding:0 0 6px;border-bottom:1px solid var(--line-2)}
+  .reg-head span{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:700}
+  .reg-row{display:grid;grid-template-columns:48px 1fr 78px;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .reg-time{font-family:var(--mono);font-size:10px;color:var(--faint);padding-top:1px}
+  .reg-who{font-size:12px;font-weight:650;color:var(--ink)}
+  .reg-what{font-size:11.5px;color:var(--ink-soft);line-height:1.4}
+  .reg-auth{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+  .reg-cost{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right;padding-top:1px}
+  .reg-row.pending .reg-who{color:var(--warn)}
+  .reg-row.pending .reg-auth{color:var(--warn);font-weight:600}
+
+  /* toasts */
+  .toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;
+    align-items:center;z-index:70;pointer-events:none}
+  .toast{background:#221E1A;color:#F6F3EE;font-size:12.5px;font-weight:550;padding:9px 14px;border-radius:9px;
+    box-shadow:0 8px 24px rgba(0,0,0,.22);animation:up .2s ease;max-width:88vw;text-align:center}
+  @keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* spot */
+  .spot{outline:2px solid rgba(180,85,58,.75);outline-offset:2px;border-radius:9px;animation:pulse 1.5s ease infinite}
+  @keyframes pulse{0%,100%{outline-color:rgba(180,85,58,.22)}50%{outline-color:rgba(180,85,58,.95)}}
+
+  @media (max-width:1180px){
+    .workspace{grid-template-columns:minmax(220px,.95fr) minmax(330px,1.2fr) minmax(220px,.95fr)}
+    .rail{position:fixed;top:96px;bottom:0;left:0;width:280px;transform:translateX(-101%);
+      transition:transform .2s ease;z-index:45;background:var(--paper);box-shadow:12px 0 30px rgba(29,26,23,.12)}
+    .rail.on{transform:none}
+    #railToggle{display:inline-flex}
+  }
+  @media (max-width:900px){
+    .topbar{height:auto;flex:0 0 auto;flex-wrap:wrap;padding:7px 10px;gap:6px}
+    .doc-chip{border:0;padding-left:0}
+    .doc-title,.mock-badge{display:none}
+    .brand{flex:1 1 auto}
+    .spacer{display:none}
+    .tag,.btn{height:28px;padding:0 9px;font-size:11.5px}
+    .progress{order:9;flex:1 0 100%}
+    .progress .bar{flex:1 1 auto;width:auto;min-width:40px}
+    .guide{padding:6px 10px;gap:7px}
+    .guide .gt span{white-space:normal}
+    .guide .dots{display:none}
+    .app{height:auto;overflow:visible}
+    .workspace{display:flex;flex-direction:column;height:auto}
+    .center{order:1;padding:8px;gap:8px}
+    .side-left,.side-right{display:contents}
+    .adv{order:2;padding:0 8px 8px}
+    .col{padding:0}
+    .panel{min-height:200px}
+    .center .panel{min-height:210px}
+    .adv-body,.panel-body{overflow:visible}
+    .chat-msgs{max-height:none}
+    .rail{top:0}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="1" y="1" width="20" height="20" rx="6" fill="#1F4E4A"/>
+        <path d="M6.5 6.5h9M6.5 11h9M6.5 15.5h5" stroke="#F4F1EB" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">Companion Translator</span>
+    </div>
+    <div class="doc-chip">
+      <span class="doc-title">Alice’s Adventures in Wonderland</span>
+      <span class="langs"><b>EN</b> → <b>IT</b></span>
+    </div>
+    <button id="railToggle" class="btn small">Segmenti</button>
+    <div class="spacer"></div>
+    <div class="progress">
+      <div class="bar"><div class="fill" id="progFill" style="width:0%"></div></div>
+      <span class="txt" id="progTxt">0/8</span>
+    </div>
+    <button class="tag toggle" id="arbToggle" aria-pressed="false"><span class="dot"></span>Arbitro</button>
+    <button class="btn" id="regBtn">Registro</button>
+    <button class="btn" id="glossBtn">Glossario</button>
+    <span class="mock-badge">Mockup · Gutenberg</span>
+  </header>
+
+  <div class="guide" id="guide">
+    <span class="step-n" id="stepN">1/8</span>
+    <div class="gt"><b id="stepT">Guarda e scegli</b><span id="stepD">Due proposte sono attive. Cliccane una con «Usa».</span></div>
+    <div class="arrows">
+      <div class="dots" id="dots"></div>
+      <button class="btn small" id="stepPrev">◀</button>
+      <button class="btn small" id="stepNext">▶</button>
+      <button class="icon-btn" id="guideClose" title="Chiudi la guida">✕</button>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <aside class="rail" id="rail">
+      <div class="rail-head"><span class="label">Paragrafi</span><span class="n" id="railCount">8</span></div>
+      <div class="filters">
+        <button class="chip" data-filter="all" aria-pressed="true">Tutti</button>
+        <button class="chip" data-filter="todo" aria-pressed="false">Da fare</button>
+        <button class="chip" data-filter="approved" aria-pressed="false">Approvati</button>
+      </div>
+      <div class="rail-list" id="railList"></div>
+      <div class="rail-foot">
+        <div><kbd>J</kbd> <kbd>K</kbd> paragrafo · <kbd>1</kbd>–<kbd>4</kbd> usa</div>
+        <div><kbd>Ctrl</kbd>+<kbd>↵</kbd> approva · <kbd>Esc</kbd> chiude</div>
+      </div>
+    </aside>
+
+    <section class="col side-left" id="colLeft"></section>
+    <section class="center">
+      <div class="panel src-panel" id="srcPanel"></div>
+      <div class="panel approved" id="apprPanel"></div>
+      <div class="chat" id="chat"></div>
+    </section>
+    <section class="col side-right" id="colRight"></section>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Glossario del progetto</h2>
+    <button class="icon-btn x" id="drawerClose">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="hint">I termini entrano in ogni chiamata. Una regola confermata in chat arriva qui.</p>
+    <div id="glossList"></div>
+  </div>
+</aside>
+
+<aside class="drawer wide" id="regDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Registro delle chiamate</h2>
+    <button class="icon-btn x" id="regClose">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="hint">Chi ha chiesto cosa, a quale modello, con quale costo, e chi lo ha autorizzato. In sola lettura.</p>
+    <div class="reg-head"><span>Ora</span><span>Chiamata</span><span>Costo</span></div>
+    <div id="regList"></div>
+  </div>
+</aside>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+
+/* ---------------------------------------------------------------- dati */
+const GLOSSARY = [
+  {src:"Cheshire Cat", tgt:"Gatto del Cheshire", note:"Scelta dell’editore. Vietata la variante «Stregatto»."},
+  {src:"Duchess", tgt:"Duchessa", note:""},
+  {src:"Mock Turtle", tgt:"Falsa Tartaruga", note:"Non «Tartaruga Finta»."},
+  {src:"March Hare", tgt:"Lepre Marzolina", note:""},
+  {src:"Hatter", tgt:"Cappellaio", note:"Nel testo solo «Hatter», non «Cappellaio Matto»."},
+  {src:"Queen of Hearts", tgt:"Regina di Cuori", note:""}
+];
+
+const ADVISORS = [
+  {key:"a1", n:1, name:"Letterale",   method:"letterale",   ctx:"glossario",              temp:"0,1"},
+  {key:"a2", n:2, name:"Idiomatico",  method:"idiomatico",  ctx:"paragrafo precedente",   temp:"0,7"},
+  {key:"a3", n:3, name:"Terminologo", method:"terminologo", ctx:"memoria di traduzione",  temp:"0,2"},
+  {key:"a4", n:4, name:"Lettore",     method:"lettore",     ctx:"voce dell’autore",       temp:"0,6"}
+];
+
+const SEGMENTS = [
+  {id:1, status:"approved",
+   src:"Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”",
+   draft:"Alice cominciava a essere molto stanca di stare seduta sull’argine accanto alla sorella, senza far niente: una o due volte si era sporta a guardare il libro che la sorella leggeva, ma non aveva figure né dialoghi, «e a che serve un libro», pensò Alice, «senza figure né dialoghi?»"},
+  {id:2, status:"approved",
+   src:"There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!” But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet.",
+   draft:"Non c’era niente di così straordinario; né Alice trovò tanto strano sentire il Coniglio dire fra sé «Oh cielo! Oh cielo! Farò tardi!». Ma quando il Coniglio tirò davvero un orologio dal taschino del panciotto, lo guardò e si affrettò, Alice scattò in piedi."},
+  {id:3, status:"draft",
+   src:"“Would you tell me, please, which way I ought to go from here?”\n“That depends a good deal on where you want to get to,” said the Cat.\n“I don’t much care where—” said Alice.\n“Then it doesn’t matter which way you go,” said the Cat.",
+   draft:"«Scusami, mi sai dire che strada prendere per uscire di qui?» «Dipende da dove vuoi andare» rispose il Gatto. «Non m’importa molto di dove—» fece Alice. «Allora non importa che strada prendi» disse il Gatto.",
+   qa:[{kind:"warn", text:"«Gatto» ripetuto 3 volte in 4 frasi"}]},
+  {id:4, status:"todo",
+   src:"“But I don’t want to go among mad people,” Alice remarked.\n“Oh, you can’t help that,” said the Cat: “we’re all mad here. I’m mad. You’re mad.”\n“How do you know I’m mad?” said Alice.\n“You must be,” said the Cat, “or you wouldn’t have come here.”", draft:""},
+  {id:5, status:"todo",
+   src:"“Well! I’ve often seen a cat without a grin,” thought Alice; “but a grin without a cat! It’s the most curious thing I ever saw in my life!”", draft:""},
+  {id:6, status:"todo",
+   src:"The door led right into a large kitchen, which was full of smoke from one end to the other: the Duchess was sitting on a three-legged stool in the middle, nursing a baby; the cook was leaning over the fire, stirring a large cauldron which seemed to be full of soup. “There’s certainly too much pepper in that soup!” Alice said to herself, as well as she could for sneezing.", draft:""},
+  {id:7, status:"todo",
+   src:"“Take some more tea,” the March Hare said to Alice, very earnestly.\n“I’ve had nothing yet,” Alice replied in an offended tone, “so I can’t take more.”\n“You mean you can’t take less,” said the Hatter: “it’s very easy to take more than nothing.”", draft:""},
+  {id:8, status:"approved",
+   src:"“Curiouser and curiouser!” cried Alice (she was so much surprised, that for the moment she quite forgot how to speak good English).",
+   draft:"«Sempre più curioso!» esclamò Alice (era così sorpresa che per un momento dimenticò del tutto come si parla un buon inglese)."}
+];
+
+const PROPOSALS = {
+  a1:{text:"«Mi diresti, per favore, da che parte dovrei andare da qui?»\n«Dipende molto da dove vuoi arrivare» disse il Gatto.\n«Non mi importa molto dove—» disse Alice.\n«Allora non importa da che parte vai» disse il Gatto.",
+      reason:"Segue l’ordine delle frasi e tiene il trattino sospeso. «Da qui» resta letterale.",
+      tokens:1180, cost:"$0,0041", flags:[{kind:"warn", text:"«Cheshire Cat» non compare: qui il nome manca nell’originale."}]},
+  a2:{text:"«Scusami, mi sai dire che strada prendere per uscire di qui?»\n«Dipende da dove vuoi andare» rispose il Gatto.\n«Non m’importa molto di dove—» fece Alice.\n«Allora non importa che strada prendi» disse il Gatto.",
+      reason:"Tono colloquiale, tu diretto come nel paragrafo prima. Accorcia la domanda.",
+      tokens:1094, cost:"$0,0038", flags:[]},
+  a3:{text:"«Mi diresti, per favore, da che parte devo andare?» chiese Alice al Gatto del Cheshire.\n«Dipende molto da dove vuoi arrivare» rispose il Gatto.\n«Non mi importa molto dove—» disse Alice.\n«Allora non importa da che parte vai» disse il Gatto.",
+      reason:"Entra il termine del glossario e dice chi parla, che nell’originale si capisce solo dalla riga dopo.",
+      tokens:1240, cost:"$0,0043", flags:[{kind:"warn", text:"Ripetizione: «il Gatto» tre volte in quattro frasi"}]},
+  a4:{text:"«Per favore, mi dici da che parte si va?»\n«Dipende tutto da dove vuoi arrivare» fece il Gatto.\n«Non mi importa granché di dove—» disse Alice.\n«Allora va bene qualsiasi strada» disse il Gatto.",
+      reason:"Adatta al lettore bambino: frasi corte, niente subordinate.",
+      tokens:1042, cost:"$0,0036", flags:[]}
+};
+
+/* ---------------------------------------------------------------- stato */
+const S = {
+  cur:3, approved:new Set([1,2,8]), draft:"", arbOn:false, arbResult:false,
+  consulted:new Set(), pop:null, chatOpen:false, extra:[], rules:false, asked:false,
+  chain:false, chainDone:false, ban:false, style:false, step:1, filter:"all", prog:false
+};
+
+const $ = (s,r=document)=>r.querySelector(s);
+const el = (t,c)=>{const n=document.createElement(t); if(c) n.className=c; return n;};
+
+/* ---------------------------------------------------------------- toast */
+function toast(msg){
+  const t = el("div","toast"); t.textContent = msg;
+  $("#toasts").appendChild(t);
+  setTimeout(()=>t.remove(), 2600);
+}
+
+/* ---------------------------------------------------------------- rail */
+function renderRail(){
+  const list = $("#railList"); list.innerHTML = "";
+  SEGMENTS.forEach(sg=>{
+    if(S.filter==="todo" && sg.status==="approved") return;
+    if(S.filter==="approved" && sg.status!=="approved") return;
+    const b = el("button","seg");
+    b.setAttribute("aria-current", sg.id===S.cur ? "true" : "false");
+    b.dataset.id = sg.id;
+    b.innerHTML = `<span class="idx">${String(sg.id).padStart(2,"0")}</span>
+      <span class="snip">${esc(sg.src.slice(0,86))}${sg.src.length>86?"…":""}</span>
+      <span class="marks"><span class="st ${sg.status==="approved"?"approved":sg.status==="draft"?"draft":""}"></span></span>`;
+    b.onclick = ()=>selectSeg(sg.id);
+    list.appendChild(b);
+  });
+  $("#railCount").textContent = SEGMENTS.length;
+}
+
+function selectSeg(id){
+  S.cur = id; S.pop = null; S.arbResult = false; S.draft = ""; S.extra = []; S.chatOpen = false;
+  S.rules = false; S.asked = false; S.chain = false;
+  const sg = SEGMENTS.find(x=>x.id===id);
+  S.draft = sg.draft || "";
+  renderAll();
+}
+
+/* ---------------------------------------------------------------- center */
+function renderCenter(){
+  const sg = SEGMENTS.find(x=>x.id===S.cur);
+  const src = $("#srcPanel");
+  src.innerHTML = `
+    <div class="panel-head">
+      <span class="label">Originale</span>
+      <span class="meta">par. ${sg.id} · ${sg.src.split(/\s+/).length} parole</span>
+      <span class="meta" style="margin-left:auto">sola lettura</span>
+    </div>
+    <div class="panel-body"><div class="src-text">${sg.src.split("\n").map(p=>`<p>${esc(p)}</p>`).join("")}</div></div>`;
+
+  const ap = $("#apprPanel");
+  const approved = sg.status === "approved";
+  const draft = S.draft || (sg.draft || "");
+  const pct = S.arbResult;
+  ap.innerHTML = `
+    <div class="panel-head">
+      <span class="label">Traduzione approvata</span>
+      <span class="pill ${approved?"approved":draft?"draft":"todo"}" style="margin-left:auto">${approved?"Approvato":draft?"Bozza":"Vuoto"}</span>
+    </div>
+    ${pct
+      ? `<div class="arb-preview" id="arbPreview">${ARB_HTML}</div>`
+      : `<div class="panel-body"><textarea class="draft-input" id="draftInput" placeholder="Scegli una proposta, oppure scrivi qui.">${esc(draft)}</textarea></div>`}
+    <div class="panel-foot">
+      ${pct
+        ? `<span class="pct bad" id="arbBadge">42% riscritto</span><span class="arb-legend"><span class="sw"></span>3 frasi nuove</span>`
+        : `<span class="foot-note">${draft?"Bozza non approvata":"Nessun testo"}</span>`}
+      ${S.arbOn?`<button class="btn small" id="arbBtn">Arbitra</button>`:``}
+      ${pct?`<button class="btn small" id="undoArb">Torna al testo</button>`:``}
+      <button class="btn small primary" id="approveBtn">Approva</button>
+    </div>`;
+
+  const di = $("#draftInput");
+  if(di) di.oninput = (e)=>{ S.draft = e.target.value; };
+
+  const ab = $("#arbBtn"); if(ab) ab.onclick = runArbiter;
+  const ua = $("#undoArb"); if(ua) ua.onclick = ()=>{S.arbResult=false; renderCenter(); toast("Tornato alla proposta Idiomatica");};
+  $("#approveBtn").onclick = approve;
+}
+
+const ARB_HTML = `«Scusami, mi sai dire che strada prendere per uscire di qui?» <span class="new">domandò Alice</span>. «Dipende da dove vuoi andare» rispose il Gatto <span class="new">con un ghigno</span>. «Non m’importa molto di dove—» fece <span class="new">lei</span>. «Allora non importa che strada prendi» disse il Gatto.`;
+
+function runArbiter(){
+  if(!S.arbOn){ toast("Accendi prima l’Arbitro, in alto."); return; }
+  S.arbResult = true; renderCenter();
+  addLog({who:"Arbitro", what:"Arbitraggio del par. 3, contro la proposta Idiomatica", cost:"$0,0128", auth:"tu"});
+  toast("L’arbitro ha scritto nell’editor · 42% riscritto");
+}
+
+function approve(){
+  if(S.arbResult){
+    S.draft = "«Scusami, mi sai dire che strada prendere per uscire di qui?» domandò Alice. «Dipende da dove vuoi andare» rispose il Gatto con un ghigno. «Non m’importa molto di dove—» fece lei. «Allora non importa che strada prendi» disse il Gatto.";
+    S.arbResult = false;
+  }
+  SEGMENTS.find(x=>x.id===S.cur).status = "approved";
+  SEGMENTS.find(x=>x.id===S.cur).draft = S.draft;
+  S.approved.add(S.cur);
+  renderAll();
+  toast("Paragrafo approvato · 4/8");
+}
+
+/* ---------------------------------------------------------------- advisor */
+function renderAdvisors(){
+  ["#colLeft","#colRight"].children;
+  const L = $("#colLeft"), R = $("#colRight");
+  L.innerHTML = ""; R.innerHTML = "";
+  ADVISORS.forEach((a,i)=>{
+    const card = el("div","panel adv");
+    card.id = "card-"+a.key;
+    card.style.setProperty("--ac", `var(--a${a.n})`);
+    const active = a.n<=2 || S.consulted.has(a.key);
+    const p = PROPOSALS[a.key];
+    card.innerHTML = `
+      <div class="adv-head">
+        <span class="num" style="background:var(--a${a.n})">${a.n}</span>
+        <button class="adv-name" data-q="${a.key}">${a.name}</button>
+        <div class="adv-right">
+          ${active?`<span class="cachechip">cache</span>`:``}
+        </div>
+      </div>
+      <div class="adv-meta">metodo <b>${a.method}</b> · contesto <b>${a.ctx}</b> · t ${a.temp}</div>
+      <div class="adv-body">
+        ${active
+          ? `<p class="adv-text">${esc(p.text).replace(/\n/g,"<br>")}</p>
+             <div class="reason">${esc(p.reason)}</div>
+             ${p.flags.map(f=>`<div class="flag">⚠ ${esc(f.text)}</div>`).join("")}`
+          : `<div class="adv-state"><span class="t">Non consultato</span>
+             <span class="s">Costa una chiamata. Si consulta quando serve un secondo parere su questo metodo.</span>
+             <button class="btn small" data-consult="${a.key}">Consulta</button></div>`}
+      </div>
+      <div class="adv-foot">
+        ${active
+          ? `<button class="btn small primary" data-use="${a.key}">Usa</button>
+             <button class="icon-btn" data-vote="up" title="Utile">👍</button>
+             <button class="icon-btn" data-vote="down" title="Non utile">👎</button>
+             <span class="dlt">${p.tokens} tok · ${p.cost}</span>`
+          : `<span class="foot-note">Appena consultato entra in cache.</span>`}
+      </div>
+      ${S.pop===a.key ? sportello(a) : ""}`;
+    (i<2 ? L : R).appendChild(card);
+  });
+
+  document.querySelectorAll("[data-use]").forEach(b=>b.onclick=()=>useProposal(b.dataset.use));
+  document.querySelectorAll("[data-consult]").forEach(b=>b.onclick=()=>consult(b.dataset.consult));
+  document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{S.pop = S.pop===b.dataset.q?null:b.dataset.q; renderAdvisors();});
+  document.querySelectorAll("[data-vote]").forEach(b=>b.onclick=()=>toast("Voto salvato: serve alla classifica degli assistenti"));
+  document.querySelectorAll("[data-close-pop]").forEach(b=>b.onclick=()=>{S.pop=null; renderAdvisors();});
+  document.querySelectorAll("[data-ask-regen]").forEach(b=>b.onclick=()=>{
+    S.pop=null; askAdvisorNote("Perché «Scusami» e non «Mi diresti»?");});
+}
+
+function sportello(a){
+  return `<div class="pop">
+    <p class="pop-q">Chiedi a <b>${a.name}</b></p>
+    <p class="pop-a">«Perché “Scusami” e non “Mi diresti”?»</p>
+    <p class="pop-a" style="color:var(--ink)">«Mi diresti» suona tradotto. Il Gatto dà del tu ad Alice in tutto il dialogo. Se vuoi il registro fiabesco, posso tornare a «Mi diresti».</p>
+    <div class="row">
+      <button class="btn small" data-ask-regen>Chiedi di rigenerare</button>
+      <button class="icon-btn x" data-close-pop>✕</button>
+    </div>
+  </div>`;
+}
+
+function useProposal(k){
+  S.draft = PROPOSALS[k].text; S.arbResult=false;
+  renderCenter();
+  toast("Proposta " + ADVISORS.find(a=>a.key===k).name + " nell’editor");
+}
+
+function consult(k){
+  S.consulted.add(k); renderAdvisors();
+  addLog({who:ADVISORS.find(a=>a.key===k).name, what:"Proposta a richiesta", cost:"$0,0042", auth:"tu"});
+  toast("Consultato · una chiamata registrata");
+}
+
+function askAdvisorNote(q){
+  S.asked = true; S.chatOpen = true;
+  pushMsg({who:"sys", text:"Ho chiesto a Idiomatico: "+q});
+  renderChat();
+  addLog({who:"Idiomatico", what:"Sportello: una domanda breve", cost:"$0,0009", auth:"tu"});
+}
+
+/* ---------------------------------------------------------------- chat */
+function baseMsgs(){
+  const m = [];
+  if(S.step>=2 || S.ban || S.asked || S.chain){
+    m.push({who:"me", text:"Il cliente vuole «Gatto del Cheshire», mai «Stregatto». E qui il tono resta giocoso, non formale."});
+    m.push({who:"ai", text:"Chiaro. Due cose che posso fare:", acts:[
+      {id:"r1", title:"Vietare «Stregatto» nel progetto", sub:"Tocca 4 paragrafi, 1 è in cache: si svuota solo quello.", done:S.ban, kind:"ban"},
+      {id:"r2", title:"Regola di stile: tono giocoso, tu diretto", sub:"Vale per questo capitolo.", done:S.style, kind:"style"}
+    ]});
+  }
+  if(S.asked) m.push({who:"sys", text:"Ho chiesto a Idiomatico: perché «Scusami» e non «Mi diresti»?"});
+  if(S.chain) m.push({who:"ai", text:"L’arbitro chiede il permesso:", acts:[
+    {id:"c1", title:"Rifare il par. 3 con il Terminologo e il glossario bloccato", sub:"Una chiamata in più, circa $0,0043.", done:S.chainDone, kind:"ask"}
+  ]});
+  return m;
+}
+
+function renderChat(){
+  const c = $("#chat");
+  const msgs = baseMsgs().concat(S.extra);
+  c.className = "chat" + (S.chatOpen?" open":"");
+  c.innerHTML = `
+    <div class="chat-msgs" id="chatMsgs">
+      ${msgs.length?msgs.map(m=>msgHtml(m)).join(""):`<p class="hint" style="margin:4px 0">La chat è legata al paragrafo 3. Nessun messaggio.</p>`}
+    </div>
+    <div class="chat-bar">
+      <span class="chat-tag">par. ${S.cur}</span>
+      <input class="chat-input" id="chatInput" placeholder="Chiedi o correggi…  (Invio per inviare)">
+      <button class="btn small" id="chatSend">Invia</button>
+    </div>`;
+  $("#chatSend").onclick = sendChat;
+  $("#chatInput").onkeydown = (e)=>{ if(e.key==="Enter") sendChat(); };
+  $("#chatInput").onfocus = ()=>{ if(!S.chatOpen){S.chatOpen=true; renderChat(); $("#chatInput").focus();} };
+  document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>confirmAct(b.dataset.act, b.dataset.kind));
+  const box = $("#chatMsgs"); if(box) box.scrollTop = box.scrollHeight;
+}
+
+function msgHtml(m){
+  return `<div class="msg ${m.who}"><span class="who">${m.who==="me"?"tu":m.who==="ai"?"ai":"nota"}</span>
+    <div style="min-width:0"><div class="tx">${esc(m.text)}</div>
+    ${(m.acts||[]).map(a=>`<div class="act ${a.done?"done":""} ${a.kind==="ask"?"ask":""}">
+      <div class="t">${esc(a.title)}</div><div class="s">${esc(a.sub)}</div>
+      ${a.done?`<div class="done-line">✓ Confermato · nel registro</div>`
+        :`<div class="row"><button class="btn small primary" data-act="${a.id}" data-kind="${a.kind||""}">${a.kind==="ask"?"Autorizza":"Conferma"}</button>
+           <button class="btn small" data-act="no">No</button></div>`}
+    </div>`).join("")}</div></div>`;
+}
+
+function pushMsg(m){ S.extra.push(m); }
+
+function sendChat(){
+  const inp = $("#chatInput"); if(!inp) return;
+  const v = inp.value.trim(); if(!v) return;
+  S.chatOpen = true;
+  pushMsg({who:"me", text:v});
+  pushMsg({who:"ai", text:"Posso farti una di queste:", acts:[
+    {id:"r9", title:"Rigenerare i due assistenti attivi con questa indicazione", sub:"Costo: circa $0,0080.", done:false}
+  ]});
+  inp.value = "";
+  renderChat();
+  toast("La chat non esegue: propone. Conferma l’azione.");
+}
+
+function confirmAct(id, kind){
+  if(id==="no"){ toast("Nessuna azione"); return; }
+  if(kind==="style" || id==="r2"){
+    S.style = true;
+    addLog({who:"Chat", what:"Regola di stile: tono giocoso, tu diretto", cost:"$0,0000", auth:"tu"});
+    toast("Regola di stile salvata nel progetto");
+    renderChat(); return;
+  }
+  if(kind==="ban" || id==="r1"){
+    S.ban = true;
+    addGlossBan();
+    addLog({who:"Chat", what:"Vietato «Stregatto» · cache svuotata per 1 paragrafo", cost:"$0,0000", auth:"tu"});
+    toast("Regola aggiunta · una regola nuova invalida 1 paragrafo in cache");
+  } else if(kind==="ask" || id==="c1"){
+    S.chainDone = true;
+    addLog({who:"Terminologo", what:"Nuova proposta, autorizzata dall’arbitro", cost:"in corso", auth:"tu"});
+    setPending(false);
+    toast("Autorizzato · il Terminologo sta lavorando");
+  } else {
+    addLog({who:"Assistenti", what:"Rigenerazione su richiesta della chat", cost:"$0,0080", auth:"tu"});
+    toast("Rigenerazione avviata");
+  }
+  renderChat();
+}
+
+function addGlossBan(){
+  if($("#glossBan")) return;
+  const d = el("div","gloss-row banned"); d.id="glossBan";
+  d.innerHTML = `<span class="src">Stregatto</span><span class="tgt">vietato</span>
+    <span class="note">Regola confermata in chat · par. 3</span>`;
+  $("#glossList").appendChild(d);
+}
+
+/* ---------------------------------------------------------------- registro */
+const LOG = [
+  {t:"09:38", who:"Idiomatico", what:"Proposta per il par. 3", cost:"$0,0038", auth:"tu"},
+  {t:"09:38", who:"Letterale", what:"Proposta per il par. 3 · cache", cost:"$0,0000", auth:"tu"},
+  {t:"09:41", who:"Chat", what:"Regola: «Stregatto» vietato", cost:"$0,0000", auth:"tu"},
+  {t:"09:42", who:"Idiomatico", what:"Sportello: una domanda breve", cost:"$0,0009", auth:"tu"},
+  {t:"09:43", who:"Arbitro", what:"Arbitraggio del par. 3", cost:"$0,0128", auth:"tu"},
+  {t:"09:43", who:"Terminologo", what:"Richiesta dell’arbitro · in attesa", cost:"—", auth:"da autorizzare", pending:true}
+];
+
+function addLog(r){ LOG.push({t:now(), ...r}); }
+
+function now(){ const d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+
+function renderReg(){
+  $("#regList").innerHTML = LOG.map(r=>`
+    <div class="reg-row ${r.pending?"pending":""}">
+      <span class="reg-time">${r.t}</span>
+      <span><span class="reg-who">${esc(r.who)}</span> · <span class="reg-what">${esc(r.what)}</span>
+        <span class="reg-auth">autorizzato da: ${esc(r.auth)}</span></span>
+      <span class="reg-cost">${esc(r.cost)}</span>
+    </div>`).join("");
+}
+
+function setPending(v){ const r = LOG.find(x=>x.pending); if(r) r.pending = v; renderReg(); }
+
+/* ---------------------------------------------------------------- glossario */
+function renderGloss(){
+  $("#glossList").innerHTML = GLOSSARY.map(g=>`
+    <div class="gloss-row"><span class="src">${esc(g.src)}</span><span class="tgt">${esc(g.tgt)}</span>
+    ${g.note?`<span class="note">${esc(g.note)}</span>`:``}</div>`).join("");
+}
+
+/* ---------------------------------------------------------------- progress */
+function updateProgress(){
+  const n = SEGMENTS.filter(s=>s.status==="approved").length;
+  $("#progFill").style.width = (n/SEGMENTS.length*100)+"%";
+  $("#progTxt").textContent = n+"/"+SEGMENTS.length;
+}
+
+/* ---------------------------------------------------------------- app */
+function renderAll(){ renderRail(); renderCenter(); renderAdvisors(); renderChat(); updateProgress(); }
+
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+/* ---------------------------------------------------------------- passi */
+const STEPS = [
+  {t:"Guarda e scegli", d:"Due proposte sono attive, con metodo e contesto diversi. Clicca «Usa» su quella che preferisci.",
+   run(){ S.chatOpen=false; S.extra=[]; S.ban=false; S.style=false; S.asked=false; S.chain=false; S.chainDone=false; S.pop=null; S.arbOn=false; S.arbResult=false;
+     $("#arbToggle").setAttribute("aria-pressed","false"); closeDrawers(); spot("#card-a2"); }},
+  {t:"Di’ l’intento in chat", d:"La chat non esegue: propone un’azione. Guarda le due schede azione.",
+   run(){ S.chatOpen=true; S.extra=[]; S.ban=false; S.style=false; S.asked=false; S.chain=false; S.chainDone=false; S.pop=null; S.arbResult=false; closeDrawers(); renderChat(); spot("#chat"); }},
+  {t:"Conferma la regola", d:"Un clic su «Conferma» e la regola entra nel progetto. Senza conferma non succede niente.",
+   run(){ S.chatOpen=true; S.extra=[]; S.ban=false; S.style=false; S.asked=false; S.chain=false; S.chainDone=false; S.pop=null; closeDrawers(); renderChat(); spot(".act"); }},
+  {t:"Chiedi a un assistente", d:"Lo sportello: una domanda breve a un solo assistente. La risposta resta lì, una riga va in chat.",
+   run(){ S.chatOpen=true; S.extra=[]; S.ban=true; S.style=false; S.pop="a2"; S.asked=true; S.chain=false; closeDrawers(); renderAdvisors(); renderChat(); spot("#card-a2"); }},
+  {t:"Arbitra il paragrafo", d:"L’arbitro riempie l’editor. Bordo tratteggiato = frase nuova. Sopra il 30% scatta l’avviso.",
+   run(){ S.chatOpen=false; S.extra=[]; S.pop=null; S.arbOn=true; S.arbResult=true;
+     $("#arbToggle").setAttribute("aria-pressed","true"); closeDrawers(); renderCenter(); spot("#apprPanel"); }},
+  {t:"Autorizza la catena", d:"L’arbitro non chiama altri modelli da solo. Chiede, e tu decidi.",
+   run(){ S.chatOpen=true; S.extra=[]; S.ban=true; S.style=false; S.pop=null; S.chain=true; S.chainDone=false; S.arbOn=true; S.arbResult=false;
+     $("#arbToggle").setAttribute("aria-pressed","true"); closeDrawers(); renderChat(); spot(".act.ask"); }},
+  {t:"Controlla il registro", d:"Ogni chiamata: chi, cosa, costo, chi ha autorizzato. In sola lettura.",
+   run(){ openReg(); spot("#regList"); }},
+  {t:"Approva", d:"Il cancello. Niente va avanti senza questo clic. Poi si passa al paragrafo dopo.",
+   run(){ closeDrawers(); S.chatOpen=false; S.arbResult=false; renderCenter(); spot("#approveBtn"); }}
+];
+
+function spot(sel){
+  document.querySelectorAll(".spot").forEach(n=>n.classList.remove("spot"));
+  const n = document.querySelector(sel); if(n) n.classList.add("spot");
+}
+
+function goStep(i){
+  S.step = Math.max(1, Math.min(STEPS.length, i));
+  const st = STEPS[S.step-1];
+  S.arbResult = false; renderCenter();
+  st.run();
+  $("#stepN").textContent = S.step+"/"+STEPS.length;
+  $("#stepT").textContent = (S.step)+". "+st.t;
+  $("#stepD").textContent = st.d;
+  $("#dots").innerHTML = STEPS.map((_,j)=>`<i class="${j===S.step-1?"on":""}"></i>`).join("");
+}
+
+/* ---------------------------------------------------------------- drawers */
+function openDrawer(d){ $("#backdrop").classList.add("on"); $(d).classList.add("on"); $(d).setAttribute("aria-hidden","false"); }
+function closeDrawers(){
+  ["#drawer","#regDrawer"].forEach(d=>{ $(d).classList.remove("on"); $(d).setAttribute("aria-hidden","true"); });
+  $("#backdrop").classList.remove("on");
+}
+function openReg(){ renderReg(); openDrawer("#regDrawer"); }
+
+/* ---------------------------------------------------------------- avvio */
+renderGloss(); renderReg(); selectSeg(3); goStep(1);
+
+$("#stepNext").onclick = ()=>goStep(S.step+1);
+$("#stepPrev").onclick = ()=>goStep(S.step-1);
+$("#guideClose").onclick = ()=>{ $("#guide").style.display="none"; document.querySelectorAll(".spot").forEach(n=>n.classList.remove("spot")); };
+$("#arbToggle").onclick = (e)=>{
+  S.arbOn = !S.arbOn; e.currentTarget.setAttribute("aria-pressed", S.arbOn?"true":"false");
+  if(!S.arbOn) S.arbResult=false;
+  renderCenter();
+  toast(S.arbOn?"Arbitro acceso: compare il pulsante «Arbitra»":"Arbitro spento");
+};
+$("#glossBtn").onclick = ()=>{ renderGloss(); openDrawer("#drawer"); };
+$("#regBtn").onclick = openReg;
+$("#drawerClose").onclick = closeDrawers;
+$("#regClose").onclick = closeDrawers;
+$("#backdrop").onclick = closeDrawers;
+$("#railToggle").onclick = ()=>$("#rail").classList.toggle("on");
+
+document.querySelectorAll(".filters .chip").forEach(c=>c.onclick=()=>{
+  document.querySelectorAll(".filters .chip").forEach(x=>x.setAttribute("aria-pressed","false"));
+  c.setAttribute("aria-pressed","true"); S.filter = c.dataset.filter; renderRail();
+});
+
+document.addEventListener("keydown", (e)=>{
+  if(e.key==="Escape"){ closeDrawers(); S.pop=null; S.chatOpen=false; renderAdvisors(); renderChat(); }
+  if(e.target.matches("input,textarea")) return;
+  if(e.key==="j"||e.key==="J"){ selectSeg(Math.max(1,S.cur-1)); }
+  if(e.key==="k"||e.key==="K"){ selectSeg(Math.min(8,S.cur+1)); }
+  if(["1","2","3","4"].includes(e.key)) useProposal("a"+e.key);
+  if((e.ctrlKey||e.metaKey) && e.key==="Enter") approve();
+});
+</script>
+</body>
+</html>

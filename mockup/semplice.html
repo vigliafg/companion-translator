@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion Translator — Interfaccia semplice (Alice)</title>
+<style>
+  :root{
+    --paper:#F4F1EB; --card:#FFFDFA; --ink:#1D1A17; --ink-soft:#3B352F;
+    --muted:#6E665D; --faint:#9A9187; --line:#E2DAD0; --line-2:#D3C9BC;
+    --teal:#1F4E4A; --teal-2:#2C6A64; --teal-soft:#E7EFEC;
+    --voce:#7A4E7E; --term:#2F7F72; --lett:#5B6ABF; --scritt:#B4553A;
+    --ok:#2E6B45; --ok-soft:#E6EFE6; --warn:#9A5B18; --warn-soft:#FBF0E1;
+    --err:#A33A34; --err-soft:#F8E7E5;
+    --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --r:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--ui);font-size:13px;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
+  .app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ---------- barra alta ---------- */
+  .top{height:52px;flex:0 0 52px;display:flex;align-items:center;gap:12px;padding:0 14px;
+    background:rgba(255,253,250,.94);border-bottom:1px solid var(--line);position:relative;z-index:30}
+  .brand{display:flex;align-items:center;gap:8px}
+  .brand-name{font-weight:650;font-size:13px;letter-spacing:-.01em;white-space:nowrap}
+  .doc{display:flex;align-items:center;gap:8px;padding-left:13px;border-left:1px solid var(--line);min-width:0}
+  .doc-title{font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .langs{font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--muted);
+    background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:2px 7px;white-space:nowrap}
+  .langs b{color:var(--ink);font-weight:600}
+  .spacer{flex:1}
+  .prog{display:flex;align-items:center;gap:8px;white-space:nowrap}
+  .prog .bar{width:84px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+  .prog .fill{height:100%;background:var(--teal);border-radius:99px;transition:width .3s ease}
+  .prog .txt{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .prog .txt b{color:var(--ink)}
+  .btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;
+    border:1px solid var(--line-2);background:var(--card);font-size:12px;font-weight:550;transition:.15s}
+  .btn:hover{border-color:var(--faint);background:#fff}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:#F6F3EE}
+  .btn.primary:hover{background:var(--teal-2);border-color:var(--teal-2)}
+  .btn:disabled{opacity:.42;cursor:not-allowed}
+  .btn.small{height:24px;padding:0 8px;font-size:11px}
+  .icon{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;
+    border:1px solid transparent;background:transparent;color:var(--muted);font-size:13px;line-height:1}
+  .icon:hover{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .mock{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--warn);background:var(--warn-soft);border:1px solid #F0DCC0;border-radius:999px;padding:3px 7px;white-space:nowrap}
+
+  /* ---------- guida ---------- */
+  .guide{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:7px 14px;
+    background:linear-gradient(180deg,#EAF2EF,#E3EDE9);border-bottom:1px solid #C6D8D2;z-index:25}
+  .guide.off{display:none}
+  .guide .sn{font-family:var(--mono);font-size:10px;font-weight:700;color:var(--teal);
+    background:#fff;border:1px solid #C6D8D2;border-radius:5px;padding:2px 6px;white-space:nowrap}
+  .guide .gt{min-width:0}
+  .guide .gt b{font-size:12.5px;letter-spacing:-.01em}
+  .guide .gt span{display:block;font-size:11.5px;color:#3D5A55;line-height:1.4;margin-top:1px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .guide .nav{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+  .guide .dots{display:flex;gap:4px;margin-right:4px}
+  .guide .dots i{width:6px;height:6px;border-radius:99px;background:#B9CEC7}
+  .guide .dots i.on{background:var(--teal);transform:scale(1.25)}
+  .guide .btn{height:24px;padding:0 8px;font-size:11px;background:#fff}
+
+  /* ---------- 3 zone ---------- */
+  .workspace{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr) 224px 250px}
+  .rail{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .rail-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 7px}
+  .lbl{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .rail-head .n{font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .rail-list{flex:1;min-height:0;overflow:auto;padding:0 7px 12px;display:flex;flex-direction:column;gap:2px}
+  .seg{display:grid;grid-template-columns:17px 1fr 8px;gap:7px;align-items:start;padding:6px 7px;width:100%;
+    border-radius:8px;border:1px solid transparent;background:transparent;text-align:left}
+  .seg:hover{background:rgba(255,253,250,.8);border-color:var(--line)}
+  .seg[aria-current="true"]{background:var(--card);border-color:var(--line-2);box-shadow:0 1px 2px rgba(29,26,23,.05)}
+  .seg .i{font-family:var(--mono);font-size:10px;color:var(--faint);padding-top:2px}
+  .seg .snip{font-size:11px;line-height:1.35;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;
+    -webkit-box-orient:vertical;overflow:hidden}
+  .seg .st{width:6px;height:6px;border-radius:99px;border:1px solid var(--line-2);margin-top:4px}
+  .seg .st.approved{background:var(--ok);border-color:var(--ok)}
+  .seg .st.draft{background:var(--warn);border-color:var(--warn)}
+
+  .center{display:grid;grid-template-rows:minmax(0,38fr) minmax(0,62fr) auto;gap:9px;padding:9px;min-height:0}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;
+    min-height:0;box-shadow:0 1px 2px rgba(29,26,23,.04);position:relative}
+  .panel-head{display:flex;align-items:center;gap:8px;padding:6px 11px;border-bottom:1px solid var(--line);
+    min-height:32px;flex:0 0 auto}
+  .meta{font-family:var(--mono);font-size:10px;color:var(--faint);white-space:nowrap}
+  .pill{font-size:10px;font-weight:600;border-radius:999px;padding:2px 7px;border:1px solid transparent;white-space:nowrap}
+  .pill.approved{background:var(--ok-soft);color:var(--ok);border-color:#CBDCCB}
+  .pill.draft{background:var(--warn-soft);color:var(--warn);border-color:#EFDCC0}
+  .pill.todo{background:#EFEBE4;color:var(--muted);border-color:var(--line-2)}
+  .panel-body{padding:11px 15px;overflow:auto;min-height:0;flex:1}
+  .src-text{font-family:var(--serif);font-size:15.5px;line-height:1.52;margin:0}
+  .src-text p{margin:0 0 8px}
+  .src-text p:last-child{margin:0}
+
+  .ap-body{padding:12px 15px;overflow:auto;min-height:0;flex:1}
+  .ap-text{font-family:var(--serif);font-size:17px;line-height:1.62;color:var(--ink);outline:none;min-height:100%}
+  .ap-text:empty:before{content:attr(data-ph);color:var(--faint);font-style:italic}
+  .ap-text.sel{outline:2px solid rgba(31,78,74,.12);outline-offset:4px;border-radius:4px}
+
+  /* parole colorate */
+  .w{border-radius:3px;padding:0 1px;cursor:pointer}
+  .w.v{background:rgba(122,78,126,.085);text-decoration:underline wavy rgba(122,78,126,.8);text-decoration-thickness:1px;text-underline-offset:3px}
+  .w.t{background:rgba(47,127,114,.09);text-decoration:underline solid rgba(47,127,114,.85);text-decoration-thickness:1px;text-underline-offset:3px}
+  .w.l{background:rgba(91,106,191,.09);text-decoration:underline dotted rgba(91,106,191,.9);text-decoration-thickness:1.5px;text-underline-offset:3px}
+  .w.s{background:rgba(180,85,58,.11);text-decoration:underline double rgba(180,85,58,.75);text-decoration-thickness:1px;text-underline-offset:3px}
+  .w:hover{background:rgba(29,26,23,.06)}
+  .w.multi{background:linear-gradient(90deg,rgba(47,127,114,.13) 0 50%,rgba(91,106,191,.13) 50% 100%);
+    text-decoration:underline dashed rgba(29,26,23,.42);text-decoration-thickness:1px;text-underline-offset:3px}
+  .w .cnt{display:inline-flex;align-items:center;justify-content:center;min-width:13px;height:13px;
+    margin-left:2px;border-radius:99px;background:#fff;border:1px solid var(--line-2);
+    font-family:var(--mono);font-size:8.5px;font-weight:700;color:var(--ink-soft);vertical-align:2px}
+  body.iso .w{opacity:.28;text-decoration-color:transparent}
+  body.iso .w.on{opacity:1}
+
+  /* legenda */
+  .legend{display:flex;align-items:center;gap:5px;padding:6px 11px;border-top:1px solid var(--line);flex:0 0 auto;
+    flex-wrap:wrap;background:rgba(244,241,235,.45)}
+  .lg{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:999px;
+    border:1px solid var(--line);background:var(--card);font-size:10.5px;font-weight:600;color:var(--muted)}
+  .lg i{width:7px;height:7px;border-radius:99px;background:var(--c);flex:none}
+  .lg:hover{border-color:var(--line-2);color:var(--ink)}
+  .lg[aria-pressed="true"]{background:var(--paper);border-color:var(--faint);color:var(--ink)}
+  .lg.off{opacity:.45}
+  .legend .hint-mini{font-size:10px;color:var(--faint);margin-left:auto;white-space:nowrap}
+
+  /* riga comandi */
+  .panel-foot{display:flex;align-items:center;gap:6px;padding:7px 10px;border-top:1px solid var(--line);flex:0 0 auto}
+  .note{font-size:10.5px;color:var(--faint);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .menu{position:absolute;left:8px;bottom:40px;z-index:45;background:#fff;border:1px solid var(--line-2);
+    border-radius:9px;box-shadow:0 10px 24px rgba(29,26,23,.15);padding:5px;min-width:170px}
+  .menu button{display:block;width:100%;text-align:left;padding:6px 8px;border:0;background:transparent;border-radius:6px;font-size:12px}
+  .menu button:hover{background:var(--paper)}
+  .menu .m-d{display:block;font-size:10.5px;color:var(--fact,var(--faint));margin-top:1px}
+
+  /* confronto */
+  .dadd{background:rgba(180,85,58,.14);border-bottom:2px solid rgba(180,85,58,.7);border-radius:2px;padding:0 1px}
+  .ddel{color:var(--err);text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.85;margin:0 .18em}
+  .dadd.off{background:transparent;border-bottom:1px dashed rgba(180,85,58,.4);opacity:.45;text-decoration:line-through}
+  .ddel.off{text-decoration:none;opacity:.9}
+  .dadd,.ddel{cursor:pointer}
+  .dadd.shared{background:linear-gradient(90deg,rgba(180,85,58,.16) 0 50%,rgba(91,106,191,.14) 50% 100%);
+    border-bottom:2px dashed rgba(29,26,23,.4)}
+  .dadd.shared .cnt{display:inline-flex;align-items:center;justify-content:center;min-width:13px;height:13px;
+    margin-left:2px;border-radius:99px;background:#fff;border:1px solid var(--line-2);
+    font-family:var(--mono);font-size:8.5px;font-weight:700;color:var(--ink-soft);vertical-align:2px}
+
+  /* colonna chi aiuta */
+  .aiuto{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .aiuto-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 6px}
+  .rows{padding:0 6px;display:flex;flex-direction:column;gap:1px}
+  .crow{display:grid;grid-template-columns:14px 9px 1fr auto;gap:7px;align-items:center;
+    padding:8px 8px;border-radius:8px;border:1px solid transparent;cursor:pointer;text-align:left}
+  .crow:hover{background:var(--card);border-color:var(--line)}
+  .crow[aria-expanded="true"]{background:var(--card);border-color:var(--line-2)}
+  .crow .n{font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .crow .dot{width:8px;height:8px;border-radius:99px;background:var(--c)}
+  .crow .nm{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crow .st{font-family:var(--mono);font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
+  .crow.fatto .st{color:var(--ok)}
+  .crow.busy{background:var(--teal-soft);border-color:#C6D8D2}
+  .crow.busy .st{color:var(--teal)}
+  .crow.spento .st{color:var(--faint)}
+  .crow.spento .nm,.crow.spento .dot{opacity:.5}
+  .rowdet{padding:2px 8px 10px 20px;font-size:10.5px;color:var(--muted);line-height:1.45}
+  .rowdet p{margin:0 0 6px}
+  .rowdet b{color:var(--ink-soft)}
+  .prese{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:5px}
+  .prese li{display:flex;gap:6px;font-size:11px;line-height:1.4}
+  .prese i{width:7px;height:7px;border-radius:99px;background:var(--voce);margin-top:4px;flex:none}
+  .credits{margin-top:auto;padding:10px 12px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted);line-height:1.55}
+  .credits b{color:var(--ink-soft);font-weight:600}
+  .credits .cr{display:flex;align-items:center;gap:5px}
+  .credits .cr i{width:6px;height:6px;border-radius:99px;background:var(--c);flex:none}
+  .barra{height:2px;background:var(--line);border-radius:99px;overflow:hidden;margin:4px 0 0}
+  .barra span{display:block;height:100%;background:var(--teal);width:30%;animation:sc 1s linear infinite}
+  @keyframes sc{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+
+  /* colonna integrazione: anteprima e consegna all’editor */
+  .integ{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:rgba(244,241,235,.35)}
+  .integ-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 6px}
+  .integ-body{flex:1;min-height:0;overflow:auto;padding:0 10px 10px;display:flex;flex-direction:column;gap:8px}
+  .iprev{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 9px}
+  .iprev.handed{border-color:#CBDCCB;background:var(--ok-soft)}
+  .iprev .ih{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .iprev .it{font-family:var(--serif);font-size:13px;line-height:1.55;color:var(--ink-soft);pointer-events:none}
+  .iprev .it:empty:before{content:"Nessun testo.";color:var(--faint);font-style:italic}
+  .iprev .if{margin-top:7px;padding-top:6px;border-top:1px dashed var(--line-2);font-size:10px;color:var(--faint);line-height:1.4}
+  .icheck{display:flex;gap:6px;align-items:flex-start;font-size:11px;line-height:1.42;color:var(--ink-soft)}
+  .icheck i{width:13px;height:13px;flex:none;margin-top:1px;border-radius:99px;display:flex;align-items:center;
+    justify-content:center;font-size:8.5px;font-weight:700;color:#fff;background:var(--faint)}
+  .icheck.ok i{background:var(--ok)}
+  .icheck.no i{background:var(--warn)}
+  .icheck b{font-weight:650}
+  .icheck span{display:block;color:var(--muted);font-size:10.5px}
+  .istat{display:flex;flex-wrap:wrap;gap:4px}
+  .istat span{font-family:var(--mono);font-size:9.5px;color:var(--muted);background:var(--card);
+    border:1px solid var(--line);border-radius:999px;padding:2px 6px}
+  .integ-foot{padding:8px 10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:5px;flex:0 0 auto}
+  .integ-foot .btn{justify-content:center;height:30px;font-size:12px}
+  .integ-foot .h2{font-size:10px;color:var(--faint);line-height:1.4;text-align:center}
+
+  /* riga comando */
+  .cmd{background:var(--card);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;
+    overflow:hidden;flex:0 0 auto;box-shadow:0 1px 2px rgba(29,26,23,.04)}
+  .cmd-log{max-height:0;overflow:auto;padding:0 11px;transition:max-height .2s ease}
+  .cmd.open .cmd-log{max-height:210px;padding:9px 11px 2px}
+  .cmd-bar{display:flex;align-items:center;gap:7px;padding:6px 8px;border-top:1px solid transparent}
+  .cmd.open .cmd-bar{border-top-color:var(--line)}
+  .cmd-tag{font-family:var(--mono);font-size:9.5px;color:var(--teal);background:var(--teal-soft);
+    border:1px solid #C6D8D2;border-radius:5px;padding:2px 6px;white-space:nowrap}
+  .cmd-in{flex:1;border:0;background:transparent;outline:none;font-family:inherit;font-size:12px;color:var(--ink);min-width:0}
+  .cmd-in::placeholder{color:var(--faint)}
+  .msg{display:flex;gap:7px;margin-bottom:8px;font-size:12px;line-height:1.45}
+  .msg .who{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);width:30px;flex:none;padding-top:3px}
+  .msg .tx{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:5px 8px;color:var(--ink-soft);max-width:100%}
+  .msg.me .tx{background:var(--teal-soft);border-color:#C6D8D2;color:#20403C}
+  .act{border:1px solid #C7D5EA;background:#EAF0F9;border-radius:8px;padding:7px 9px;margin-top:5px}
+  .act .t{font-size:11.5px;font-weight:650;color:#26384F}
+  .act .s{font-size:10.5px;color:#4B5C74;line-height:1.45;margin-top:2px}
+  .act .row{display:flex;gap:5px;margin-top:6px}
+  .act.done{opacity:.6}
+  .act.done .row{display:none}
+
+  /* cassetto */
+  .backdrop{position:fixed;inset:0;background:rgba(29,26,23,.26);opacity:0;pointer-events:none;transition:.18s;z-index:48}
+  .backdrop.on{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,94vw);background:var(--card);
+    border-left:1px solid var(--line-2);box-shadow:-12px 0 30px rgba(29,26,23,.1);
+    transform:translateX(101%);transition:transform .22s cubic-bezier(.3,.8,.4,1);z-index:49;display:flex;flex-direction:column}
+  .drawer.on{transform:none}
+  .drawer-head{display:flex;align-items:center;gap:8px;padding:13px 15px;border-bottom:1px solid var(--line)}
+  .drawer-head h2{margin:0;font-size:13px;font-weight:650}
+  .drawer-head .x{margin-left:auto}
+  .drawer-body{padding:13px 15px;overflow:auto}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.5;margin:0 0 12px}
+  .check{padding:10px 0;border-bottom:1px solid var(--line)}
+  .check .ch{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650}
+  .check .cs{font-size:11px;color:var(--muted);line-height:1.45;margin-top:3px}
+  .check .cs code{font-family:var(--mono);font-size:10.5px;background:var(--paper);border:1px solid var(--line);
+    border-radius:4px;padding:1px 4px;color:var(--ink-soft)}
+  .badge{font-family:var(--mono);font-size:9px;letter-spacing:.04em;text-transform:uppercase;padding:2px 5px;border-radius:4px;border:1px solid transparent}
+  .badge.ok{background:var(--ok-soft);color:var(--ok);border-color:#CBDCCB}
+  .badge.warn{background:var(--warn-soft);color:var(--warn);border-color:#EFDCC0}
+  .badge.mut{background:#EFEBE4;color:var(--muted);border-color:var(--line-2)}
+  .gloss{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .gloss .s{font-family:var(--serif);font-size:13.5px}
+  .gloss .t{font-family:var(--serif);font-size:13.5px;color:var(--teal-2)}
+  .gloss.banned .t{color:var(--err);text-decoration:line-through}
+  .gloss .nt{grid-column:1/-1;font-size:10.5px;color:var(--faint)}
+
+  /* scheda parola */
+  .pop{position:fixed;z-index:60;width:min(300px,88vw);background:#fff;border:1px solid var(--line-2);
+    border-radius:10px;box-shadow:0 14px 32px rgba(29,26,23,.18);padding:11px 12px;display:none}
+  .pop.on{display:block}
+  .pop .ph{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700}
+  .pop .ph i{width:8px;height:8px;border-radius:99px;background:var(--c)}
+  .pop .pw{font-family:var(--serif);font-size:15px;margin:7px 0 5px;color:var(--ink)}
+  .pop .pd{font-size:11.5px;line-height:1.5;color:var(--muted);margin:0 0 8px}
+  .pop .pm{font-family:var(--mono);font-size:9.5px;color:var(--faint);margin:0 0 9px}
+  .pop .row{display:flex;gap:5px;align-items:center}
+  .pop.wide{width:min(346px,94vw)}
+  .pop .ph{flex-wrap:wrap}
+  .pop .pqs{font-size:11.5px;color:var(--muted);line-height:1.45;margin:1px 0 9px}
+  .props{display:flex;flex-direction:column;gap:7px}
+  .prop{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:8px;border:1px solid var(--line);
+    border-radius:9px;background:var(--paper)}
+  .prop.ok{background:var(--ok-soft);border-color:#CBDCCB}
+  .prop.no{opacity:.55}
+  .av{width:22px;height:22px;border-radius:99px;background:var(--c);color:#fff;font-size:10px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;font-family:var(--mono)}
+  .prop .pn{font-size:11.5px;font-weight:650;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .prop .pt{font-size:12px;margin:3px 0 2px;color:var(--ink);line-height:1.4}
+  .prop .pw2{font-size:11px;line-height:1.45;color:var(--muted)}
+  .prop .pr{display:flex;gap:5px;margin-top:6px}
+  .tag{font-family:var(--mono);font-size:8.5px;letter-spacing:.04em;text-transform:uppercase;
+    padding:1px 4px;border-radius:4px;background:#fff;border:1px solid var(--line-2);color:var(--muted);font-weight:600}
+  .prop.ok .tag,.pitem.ok .tag{color:var(--ok);border-color:#CBDCCB}
+  .okb{background:var(--ok);border-color:var(--ok);color:#fff}
+  .okb:hover{background:#245638;border-color:#245638}
+  .pop .pf{border-top:1px solid var(--line);margin-top:9px;padding-top:8px;
+    font-size:10.5px;color:var(--faint);line-height:1.45}
+  .pitem{border:1px solid var(--line);border-radius:8px;padding:7px;margin-bottom:6px;background:var(--paper)}
+  .pitem.ok{background:var(--ok-soft);border-color:#CBDCCB}
+  .pitem.no{opacity:.55}
+  .pitem .pt{font-size:11px;margin-bottom:2px;line-height:1.4}
+  .pitem .pw2{font-size:10.5px;color:var(--muted);line-height:1.45}
+  .pitem .pr{display:flex;gap:4px;margin-top:5px}
+
+  /* toast */
+  .toasts{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;flex-direction:column;gap:7px;
+    align-items:center;z-index:70;pointer-events:none}
+  .toast{background:#221E1A;color:#F6F3EE;font-size:12px;font-weight:550;padding:8px 13px;border-radius:9px;
+    box-shadow:0 8px 22px rgba(0,0,0,.22);animation:up .2s ease;max-width:88vw;text-align:center}
+  @keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .spot{outline:2px solid rgba(180,85,58,.8);outline-offset:3px;border-radius:9px;animation:pulse 1.6s ease infinite}
+  @keyframes pulse{0%,100%{outline-color:rgba(180,85,58,.2)}50%{outline-color:rgba(180,85,58,.95)}}
+  kbd{font-family:var(--mono);font-size:9.5px;background:var(--card);border:1px solid var(--line-2);
+    border-bottom-width:2px;border-radius:4px;padding:1px 4px;color:var(--ink-soft)}
+
+  @media (max-width:900px){
+    .app{height:auto;overflow:visible}
+    .top{height:auto;flex:0 0 auto;flex-wrap:wrap;padding:7px 10px;gap:7px}
+    .doc{border:0;padding-left:0}
+    .doc-title,.mock{display:none}
+    .prog{order:9;flex:1 0 100%}
+    .prog .bar{flex:1 1 auto;width:auto}
+    .guide{padding:6px 10px;gap:7px}
+    .guide .gt span{white-space:normal}
+    .guide .dots{display:none}
+    .workspace{display:flex;flex-direction:column;height:auto}
+    .rail{order:0;border-right:0;border-bottom:1px solid var(--line)}
+    .rail-head{padding:8px 10px 4px}
+    .rail-list{flex-direction:row;overflow-x:auto;padding:0 8px 8px;gap:5px}
+    .seg{grid-template-columns:auto auto;width:auto;flex:none;padding:5px 8px}
+    .seg .snip{display:none}
+    .center{order:1;padding:8px;gap:8px}
+    .panel{min-height:180px}
+    .aiuto{order:2;border-left:0;border-top:1px solid var(--line)}
+    .integ{order:3;border-left:0;border-top:1px solid var(--line)}
+    .integ-body{overflow:visible;padding-bottom:10px}
+    .rows{flex-direction:row;flex-wrap:wrap;padding:0 8px 8px;gap:5px}
+    .crow{grid-template-columns:14px 9px 1fr auto;flex:1 1 100%;padding:7px 9px}
+    . credits{margin-top:0;border-top:0;padding-top:0}
+    .credits{margin-top:0}
+    .rowdet{flex:1 0 100%;padding-left:10px}
+    .cmd-log{max-height:none}
+    /* su schermo stretto la scheda diventa un foglio in basso */
+    .pop.wide.on{left:0!important;right:0;bottom:0;top:auto!important;width:100%;max-width:none;
+      border-radius:16px 16px 0 0;border-bottom:0;max-height:76vh;overflow:auto;
+      box-shadow:0 -14px 32px rgba(29,26,23,.2)}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="1" y="1" width="20" height="20" rx="6" fill="#1F4E4A"/>
+        <path d="M6.5 6.5h9M6.5 11h9M6.5 15.5h5" stroke="#F4F1EB" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">Companion Translator</span>
+    </div>
+    <div class="doc">
+      <span class="doc-title">Alice’s Adventures in Wonderland</span>
+      <span class="langs"><b>EN</b> → <b>IT</b></span>
+    </div>
+    <div class="spacer"></div>
+    <div class="prog">
+      <div class="bar"><div class="fill" id="progFill" style="width:0%"></div></div>
+      <span class="txt" id="progTxt">0/8</span>
+    </div>
+    <button class="btn" id="ctrlBtn">Controlli</button>
+    <button class="btn" id="glossBtn">Glossario</button>
+    <button class="icon" id="helpBtn" title="Mostra la guida">?</button>
+    <span class="mock">Mockup</span>
+  </header>
+
+  <div class="guide" id="guide">
+    <span class="sn" id="stepN">1/8</span>
+    <div class="gt"><b id="stepT">Titolo</b><span id="stepD">Descrizione</span></div>
+    <div class="nav">
+      <div class="dots" id="dots"></div>
+      <button class="btn" id="stepPrev">◀</button>
+      <button class="btn" id="stepNext">▶</button>
+      <button class="icon" id="guideClose" title="Chiudi la guida">✕</button>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <aside class="rail">
+      <div class="rail-head"><span class="lbl">Paragrafi</span><span class="n" id="railN">8</span></div>
+      <div class="rail-list" id="railList"></div>
+    </aside>
+
+    <section class="center">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="lbl">Originale</span>
+          <span class="meta" id="srcMeta">par. 3</span>
+          <span class="meta" style="margin-left:auto">sola lettura</span>
+        </div>
+        <div class="panel-body"><div class="src-text" id="srcText"></div></div>
+      </div>
+
+      <div class="panel" id="apPanel">
+        <div class="panel-head">
+          <span class="lbl">Traduzione approvata</span>
+          <span class="meta" id="apMeta" style="margin-left:auto"></span>
+        </div>
+        <div class="ap-body"><div class="ap-text" id="apText" contenteditable="true" spellcheck="false"></div></div>
+        <div class="legend" id="legend"></div>
+        <div class="panel-foot" id="apFoot"></div>
+      </div>
+
+      <div class="cmd" id="cmd">
+        <div class="cmd-log" id="cmdLog"></div>
+        <div class="cmd-bar">
+          <span class="cmd-tag" id="cmdTag">par. 3</span>
+          <input class="cmd-in" id="cmdIn" placeholder="Chiedi o correggi…  (Invio per inviare)">
+          <button class="btn small" id="cmdSend">Invia</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="aiuto">
+      <div class="aiuto-head"><span class="lbl">Chi aiuta</span><span class="meta">1 per volta</span></div>
+      <div class="rows" id="rows"></div>
+      <div class="credits" id="credits"></div>
+    </aside>
+
+    <aside class="integ" id="integPanel">
+      <div class="integ-head"><span class="lbl">Integrazione</span><span class="pill todo" id="apPill">Bozza</span></div>
+      <div class="integ-body" id="integBody"></div>
+      <div class="integ-foot" id="integFoot"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head"><h2 id="drawerTitle">Controlli</h2><button class="icon x" id="drawerClose">✕</button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<div class="pop" id="pop"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+
+/* ================================================================ dati */
+
+const AIUT = {
+  voce:{n:1, name:"Voce dell’autore", short:"Voce", sign:"V", mark:"v", c:"var(--voce)", why:"Decide come suonano le parole, prima che qualcuno scriva."},
+  scritt:{n:2, name:"Scrittore", short:"Scrittore", sign:"S", mark:"s", c:"var(--scritt)", why:"Scrive la proposta con il metodo scelto."},
+  term:{n:3, name:"Terminologo", short:"Terminologo", sign:"T", mark:"t", c:"var(--term)", why:"Cambia solo le parole dell’elenco dei termini."},
+  lett:{n:4, name:"Lettore", short:"Lettore", sign:"L", mark:"l", c:"var(--lett)", why:"Cambia solo le parole difficili da capire."}
+};
+
+/* parole già scelte dalla Voce: sono nel testo, nessuno le contesta */
+const VOCE_FISSE = [
+  {words:"«Scusami", from:"«Mi diresti", why:"tu diretto, come nel resto del dialogo"},
+  {words:"che strada prendere", from:"quale strada devo prendere", why:"sintassi corta, da fiaba orale"},
+  {words:"fece", from:"disse", why:"evita la terza ripetizione di «disse»"}
+];
+
+/* proposte aperte: alcune parole hanno più di un aiutante */
+const SPOT_DEF = [
+  {id:"s1", words:"molto", props:[
+    {h:"term", to:"granché", why:"Termine già usato due volte nel capitolo: il registro resta lo stesso."},
+    {h:"lett", to:"tanto", why:"«Tanto» è più comune di «molto»: il lettore giovane lo capisce subito."}
+  ]},
+  {id:"s2", words:"rispose il Gatto", props:[
+    {h:"term", to:"rispose il Gatto del Cheshire", why:"Glossario: prima menzione piena del personaggio."},
+    {h:"lett", to:"disse il Gatto", why:"«Rispose» è meno comune di «disse». La frase si legge meglio."}
+  ]},
+  {id:"s3", words:"per uscire di qui", props:[
+    {h:"lett", to:"per andare via", why:"Tre parole in meno. Il senso non cambia."}
+  ]}
+];
+
+function freshSpots(){
+  return SPOT_DEF.map(s=>({...s, resolved:null,
+    props:s.props.map(p=>({...p, st:"pend", blocked:false}))}));
+}
+let SPOTS = freshSpots();
+
+const BASE_TEXT = "«Scusami, mi sai dire che strada prendere per uscire di qui?» «Dipende da dove vuoi andare» rispose il Gatto. «Non m’importa molto di dove—» fece Alice. «Allora non importa che strada prendi» disse il Gatto.";
+
+const DIFF = [
+  {k:"keep", t:"«Scusami, mi sai dire che strada prendere "},
+  {k:"act", add:"per trovare l’uscita", del:"per uscire di qui", spot:"s3"},
+  {k:"keep", t:"?» «Dipende da dove vuoi andare» rispose il Gatto. «Non m’importa "},
+  {k:"act", add:"davvero", del:"molto", spot:"s1"},
+  {k:"keep", t:" di dove—» fece Alice. «Allora "},
+  {k:"act", add:"va bene qualsiasi strada", del:"non importa che strada prendi"},
+  {k:"keep", t:"» disse il Gatto."}
+];
+
+const SEGMENTS = [
+  {id:1, status:"approved", src:"Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”",
+   draft:"Alice cominciava a essere molto stanca di stare seduta sull’argine accanto alla sorella, senza far niente: una o due volte si era sporta a guardare il libro che la sorella leggeva, ma non aveva figure né dialoghi, «e a che serve un libro», pensò Alice, «senza figure né dialoghi?»"},
+  {id:2, status:"approved", src:"There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!” But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet.",
+   draft:"Non c’era niente di così straordinario; né Alice trovò tanto strano sentire il Coniglio dire fra sé «Oh cielo! Oh cielo! Farò tardi!». Ma quando il Coniglio tirò davvero un orologio dal taschino del panciotto, lo guardò e si affrettò, Alice scattò in piedi."},
+  {id:3, status:"draft", src:"“Would you tell me, please, which way I ought to go from here?”\n“That depends a good deal on where you want to get to,” said the Cat.\n“I don’t much care where—” said Alice.\n“Then it doesn’t matter which way you go,” said the Cat.",
+   draft:BASE_TEXT},
+  {id:4, status:"todo", src:"“But I don’t want to go among mad people,” Alice remarked.\n“Oh, you can’t help that,” said the Cat: “we’re all mad here. I’m mad. You’re mad.”\n“How do you know I’m mad?” said Alice.\n“You must be,” said the Cat, “or you wouldn’t have come here.”", draft:""},
+  {id:5, status:"todo", src:"“Well! I’ve often seen a cat without a grin,” thought Alice; “but a grin without a cat! It’s the most curious thing I ever saw in my life!”", draft:""},
+  {id:6, status:"todo", src:"The door led right into a large kitchen, which was full of smoke from one end to the other: the Duchess was sitting on a three-legged stool in the middle, nursing a baby; the cook was leaning over the fire, stirring a large cauldron which seemed to be full of soup. “There’s certainly too much pepper in that soup!” Alice said to herself, as well as she could for sneezing.", draft:""},
+  {id:7, status:"todo", src:"“Take some more tea,” the March Hare said to Alice, very earnestly.\n“I’ve had nothing yet,” Alice replied in an offended tone, “so I can’t take more.”\n“You mean you can’t take less,” said the Hatter: “it’s very easy to take more than nothing.”", draft:""},
+  {id:8, status:"approved", src:"“Curiouser and curiouser!” cried Alice (she was so much surprised, that for the moment she quite forgot how to speak good English).",
+   draft:"«Sempre più curioso!» esclamò Alice (era così sorpresa che per un momento dimenticò del tutto come si parla un buon inglese)."}
+];
+
+const GLOSSARY = [
+  {src:"Cheshire Cat", tgt:"Gatto del Cheshire", note:"Scelta dell’editore. Vietata la variante «Stregatto»."},
+  {src:"Duchess", tgt:"Duchessa", note:""},
+  {src:"Mock Turtle", tgt:"Falsa Tartaruga", note:"Non «Tartaruga Finta»."},
+  {src:"March Hare", tgt:"Lepre Marzolina", note:""},
+  {src:"Hatter", tgt:"Cappellaio", note:"Nel testo solo «Hatter», non «Cappellaio Matto»."},
+  {src:"Queen of Hearts", tgt:"Regina di Cuori", note:""}
+];
+
+/* ================================================================ stato */
+
+const S = {
+  cur:3, step:1, guide:true, menu:false, drawer:null,
+  text:BASE_TEXT, pending:null, writing:null,
+  iso:null, edited:false, openRow:null, chat:false, msgs:[], ban:false,
+  ctrl:false, approved:new Set([1,2,8]), handed:new Set()
+};
+
+const $ = (s,r=document)=>r.querySelector(s);
+const el = (t,c)=>{const n=document.createElement(t); if(c)n.className=c; return n;};
+const esc = s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+function toast(msg){
+  const t = el("div","toast"); t.textContent = msg;
+  $("#toasts").appendChild(t);
+  setTimeout(()=>t.remove(), 2600);
+}
+
+function statusOf(id){
+  const sg = SEGMENTS.find(x=>x.id===id);
+  if(S.approved.has(id)) return "approved";
+  return sg.draft ? "draft" : "todo";
+}
+
+/* ================================================================ segni nel testo */
+
+function propsOf(h){
+  const out = [];
+  SPOTS.forEach(s=>s.props.forEach(p=>{ if(p.h===h) out.push({p, s}); }));
+  return out;
+}
+function pendOf(h){ return propsOf(h).filter(x=>x.p.st==="pend"); }
+function openConflicts(){
+  return SPOTS.filter(s=>!s.resolved &&
+    new Set(s.props.filter(p=>p.st==="pend").map(p=>p.h)).size > 1).length;
+}
+
+function marksList(){
+  const out = [];
+  VOCE_FISSE.forEach(v=>out.push({anchor:v.words, h:"voce", hs:["voce"], kind:"fissa", ref:v}));
+  SPOTS.forEach(s=>{
+    if(s.resolved){
+      out.push({anchor:s.resolved.to, h:s.resolved.h, hs:[s.resolved.h], kind:"spot", ref:s});
+    } else {
+      const hs = [...new Set(s.props.filter(p=>p.st==="pend").map(p=>p.h))];
+      if(hs.length) out.push({anchor:s.words, h:hs[0], hs, kind:"spot", ref:s});
+    }
+  });
+  out.forEach(o=>{ o.i = S.text.indexOf(o.anchor); });
+  return out.filter(o=>o.i>=0).sort((a,b)=>a.i-b.i);
+}
+
+function buildRuns(text){
+  const marks = marksList();
+  const out = []; let p = 0;
+  marks.forEach(m=>{
+    if(m.i < p) return;
+    if(m.i > p) out.push({t:text.slice(p,m.i)});
+    out.push({t:m.anchor, mark:m});
+    p = m.i + m.anchor.length;
+  });
+  if(p < text.length) out.push({t:text.slice(p)});
+  return out;
+}
+
+function runsHtml(runs, badges = true){
+  return runs.map(r=>{
+    if(!r.mark) return esc(r.t);
+    const m = r.mark, hs = m.hs;
+    const cls = hs.length > 1 ? "w multi" : "w " + AIUT[hs[0]].mark;
+    const badge = (badges && hs.length > 1) ? `<span class="cnt">${hs.length}</span>` : "";
+    const attr = m.kind==="fissa" ? `data-vi="${VOCE_FISSE.indexOf(m.ref)}"` : `data-spot="${m.ref.id}"`;
+    return `<span class="${cls}" ${attr}>${esc(r.t)}${badge}</span>`;
+  }).join("");
+}
+
+/* ================================================================ rail */
+
+function renderRail(){
+  const list = $("#railList"); list.innerHTML = "";
+  SEGMENTS.forEach(sg=>{
+    const st = statusOf(sg.id);
+    const b = el("button","seg");
+    b.setAttribute("aria-current", sg.id===S.cur ? "true" : "false");
+    b.innerHTML = `<span class="i">${String(sg.id).padStart(2,"0")}</span>
+      <span class="snip">${esc(sg.src.slice(0,80))}${sg.src.length>80?"…":""}</span>
+      <span class="st ${st==="approved"?"approved":st==="draft"?"draft":""}"></span>`;
+    b.onclick = ()=>selectSeg(sg.id);
+    list.appendChild(b);
+  });
+}
+
+function selectSeg(id){
+  S.cur = id; S.pending = null; S.writing = null; S.menu = false;
+  S.iso = null; S.edited = false; S.openRow = null;
+  const sg = SEGMENTS.find(x=>x.id===id);
+  S.text = sg.draft || "";
+  closePop(); renderAll();
+}
+
+/* ================================================================ centro */
+
+function renderCenter(){
+  const sg = SEGMENTS.find(x=>x.id===S.cur);
+  $("#srcText").innerHTML = sg.src.split("\n").map(p=>`<p>${esc(p)}</p>`).join("");
+  $("#srcMeta").textContent = `par. ${sg.id} · ${sg.src.split(/\s+/).length} parole`;
+  $("#apMeta").textContent = S.edited ? "toccato da te" : "tuo l’ultimo clic";
+
+  const ap = $("#apText");
+  if(S.pending){
+    ap.setAttribute("contenteditable","false");
+    ap.classList.remove("sel");
+    ap.innerHTML = diffHtml();
+  } else {
+    ap.setAttribute("contenteditable","true");
+    ap.innerHTML = S.text ? runsHtml(buildRuns(S.text)) : "";
+    ap.dataset.ph = S.cur===3 ? "" : "Nessun testo. Avvia il lavoro, oppure scrivi qui.";
+  }
+
+  renderFoot();
+  renderLegend();
+}
+
+function diffHtml(){
+  return S.pending.chunks.map((c,i)=>{
+    if(c.k==="keep") return esc(c.t);
+    const sc = c.spot ? SPOTS.find(s=>s.id===c.spot) : null;
+    const hs = sc ? [...new Set(sc.props.filter(p=>p.st==="pend").map(p=>p.h))] : [];
+    const multiple = sc && hs.length > 1;
+    const badge = multiple ? `<span class="cnt">${hs.length}</span>` : "";
+    const attr = sc ? `data-spot="${sc.id}"` : `data-h="${i}"`;
+    const cls = "dadd" + (multiple ? " shared" : "");
+    if(c.k==="ins") return `<span class="${cls} ${c.on?"":"off"}" ${attr}>${esc(c.add)}${badge}</span>`;
+    return `<span class="${cls} ${c.on?"":"off"}" ${attr}>${esc(c.add)}${badge}</span>`+
+           `<span class="ddel ${c.on?"":"off"}" data-h="${i}" data-rev="1">${esc(c.del)}</span>`;
+  }).join("");
+}
+
+/* lo Scrittore entra nelle schede dove tocca le stesse parole */
+function setPending(chunks){
+  S.pending = {chunks};
+  attachScritt();
+}
+
+function attachScritt(){
+  SPOTS.forEach(s=>{ s.props = s.props.filter(p=>p.h !== "scritt"); });
+  if(!S.pending) return;
+  SPOTS.forEach(s=>{
+    if(s.resolved) return;
+    const i = S.pending.chunks.findIndex(c=>c.spot === s.id && c.k !== "keep");
+    if(i < 0) return;
+    const c = S.pending.chunks[i];
+    s.props.push({h:"scritt", to:(c.add || "").trim(),
+      why:"Metodo idiomatico: cambia il paragrafo intero, non una parola sola.",
+      st:"pend", blocked:false, chunk:i});
+  });
+}
+
+const METODO = {idiomatico:"Idiomatico", letterale:"Letterale"};
+
+function renderFoot(){
+  const f = $("#apFoot");
+  if(S.writing){
+    f.innerHTML = `<span class="note">Sta scrivendo: <b>${esc(METODO[S.writing]||S.writing)}</b> · una chiamata sola</span>
+      <button class="btn small" id="stopBtn">Ferma</button>`;
+    $("#stopBtn").onclick = stopWrite;
+    return;
+  }
+  if(S.pending){
+    const n = S.pending.chunks.filter(c=>c.k!=="keep").length;
+    const conf = openConflicts();
+    f.innerHTML = `<span class="note">Proposta: ${n} punti · ${conf?conf+" parole condivise · " : ""}tocca un punto per deciderlo</span>
+      <button class="btn small" id="scartaBtn">Scarta</button>
+      <button class="btn small primary" id="usaBtn">Usa tutto</button>
+      ${S.menu?menuHtml():""}`;
+    $("#usaBtn").onclick = applyProposal;
+    $("#scartaBtn").onclick = ()=>{S.pending=null; renderAll(); toast("Proposta scartata. Il testo resta com’era.");};
+    return;
+  }
+  const approved = statusOf(S.cur)==="approved";
+  const conf = openConflicts();
+  const note = conf ? `${conf} ${conf===1?"parola":"parole"} con 2 aiutanti · tocca la parola`
+    : approved ? "Approvato. I colori restano come firma."
+    : isHanded() ? "È nell’editor. L’approvazione è a destra."
+    : S.text ? "Scrivi, poi consegna a destra." : "Nessun testo";
+  f.innerHTML = `<span class="note">${note}</span>
+    <button class="btn small" id="scriviBtn">✎ Scrivi ▾</button>
+    ${S.menu?menuHtml():""}`;
+  $("#scriviBtn").onclick = ()=>{ S.menu=!S.menu; renderFoot(); };
+  document.querySelectorAll("[data-metodo]").forEach(b=>b.onclick=()=>startWrite(b.dataset.metodo));
+}
+
+function menuHtml(){
+  return `<div class="menu">
+    <button data-metodo="idiomatico">Idiomatico<span class="m-d">tono naturale, frasi corte</span></button>
+    <button data-metodo="letterale">Letterale<span class="m-d">segue l’ordine delle frasi</span></button>
+  </div>`;
+}
+
+function startWrite(metodo){
+  S.menu = false; S.pending = null; S.writing = metodo;
+  renderAll();
+  setTimeout(()=>{
+    if(S.writing !== metodo) return;
+    S.writing = null;
+    setPending(DIFF.map(c=>({...c, on:true})));
+    renderAll();
+    toast("Proposta pronta · confronto dentro il testo");
+  }, 1000);
+}
+
+function stopWrite(){
+  S.writing = null; renderAll(); toast("Fermato. Nessun costo addebitato? Una chiamata già partita si paga.");
+}
+
+function applyProposal(){
+  const text = S.pending.chunks.map(c=>{
+    if(c.k==="keep") return c.t;
+    if(c.k==="ins") return c.on ? c.add : "";
+    return c.on ? c.add : c.del;
+  }).join("");
+  S.text = text;
+  /* il paragrafo vince sulle parole condivise */
+  let chiusi = 0;
+  SPOTS.forEach(s=>{
+    const sp = s.props.find(p=>p.h==="scritt" && p.st==="pend");
+    if(!sp) return;
+    s.props.forEach(o=>{ if(o !== sp && o.st === "pend"){ o.st = "no"; o.blocked = true; } });
+    sp.st = "ok";
+    s.resolved = {h:"scritt", to:sp.to, from:s.words};
+    chiusi++;
+  });
+  S.pending = null; S.menu = false; renderAll();
+  toast(chiusi ? `Paragrafo applicato · ${chiusi} conflitti chiusi: vince lo Scrittore`
+    : "Proposta applicata · le parole invariate tengono il colore");
+}
+
+function approve(){
+  if(!S.text){ toast("Nessun testo da approvare."); return; }
+  if(!isHanded()){ toast("Prima consegna il paragrafo all’editor."); return; }
+  S.approved.add(S.cur);
+  SEGMENTS.find(x=>x.id===S.cur).draft = S.text;
+  S.pending = null; S.menu = false;
+  renderAll();
+  toast(`Paragrafo approvato · ${S.approved.size}/8`);
+}
+
+/* ================================================================ legenda */
+
+function renderLegend(){
+  const parts = ["voce","term","lett","scritt"];
+  $("#legend").innerHTML = parts.map(k=>{
+    const active = k!=="scritt" || propsOf("scritt").length > 0;
+    const n = pendOf(k).length;
+    return `<button class="lg ${active?"":"off"}" data-iso="${k}" aria-pressed="${S.iso===k}">
+      <i style="--c:${AIUT[k].c}"></i>${AIUT[k].short}${n?` <b style="font-family:var(--mono);font-size:9px;opacity:.7">${n}</b>`:""}</button>`;
+  }).join("") + `<span class="hint-mini">${S.iso?"un clic ancora per vedere tutti":"tocca un nome per isolarlo"}</span>`;
+
+  document.querySelectorAll("[data-iso]").forEach(b=>b.onclick=()=>{
+    const k = b.dataset.iso;
+    S.iso = S.iso===k ? null : k;
+    document.body.classList.toggle("iso", !!S.iso);
+    document.querySelectorAll("#apText .w").forEach(n=>{
+      n.classList.toggle("on", n.dataset.w===S.iso);
+    });
+    renderLegend();
+  });
+}
+
+/* ================================================================ chi aiuta */
+
+function rowState(k){
+  if(k==="voce"){
+    const n = pendOf("voce").length;
+    return n ? {txt:n+" richiesta", cls:"busy"} : {txt:"fatto", cls:"fatto"};
+  }
+  if(k==="scritt"){
+    if(S.writing==="idiomatico"||S.writing==="letterale") return {txt:"sta scrivendo", cls:"busy"};
+    if(S.pending) return {txt:"proposta", cls:"busy"};
+    return {txt:"pronto", cls:"spento"};
+  }
+  const n = pendOf(k).length;
+  return n ? {txt:n+(n===1?" proposta":" proposte"), cls:"busy"} : {txt:"fatto", cls:"fatto"};
+}
+
+function renderRows(){
+  const box = $("#rows"); box.innerHTML = "";
+  Object.keys(AIUT).forEach(k=>{
+    const st = rowState(k);
+    const row = el("div","crow "+st.cls);
+    row.setAttribute("aria-expanded", S.openRow===k ? "true":"false");
+    row.style.setProperty("--c", AIUT[k].c);
+    row.innerHTML = `<span class="n">${AIUT[k].n}</span><span class="dot"></span>
+      <span class="nm">${AIUT[k].name}</span><span class="st">${st.txt}</span>`;
+    row.onclick = (e)=>{
+      if(e.target.closest("[data-run]")) return;
+      S.openRow = S.openRow===k ? null : k; renderRows();
+    };
+    box.appendChild(row);
+
+    if(S.openRow===k){
+      const d = el("div","rowdet");
+      d.innerHTML = detailHtml(k);
+      box.appendChild(d);
+    }
+  });
+  document.querySelectorAll("[data-run]").forEach(b=>b.onclick=()=>runContrib(b.dataset.run));
+  document.querySelectorAll("[data-acc2]").forEach(b=>b.onclick=()=>{
+    const [id,h] = b.dataset.acc2.split("|");
+    accept(SPOTS.find(x=>x.id===id), h, false);
+  });
+  document.querySelectorAll("[data-ref2]").forEach(b=>b.onclick=()=>{
+    const [id,h] = b.dataset.ref2.split("|");
+    reject(SPOTS.find(x=>x.id===id), h, false);
+  });
+}
+
+function detailHtml(k){
+  if(k==="voce"){
+    return `<p><b>3 prese di voce.</b> Decide le parole, non scrive il paragrafo.</p>
+      <ul class="prese">${VOCE_FISSE.map(p=>`<li><i></i><span>${esc(p.words)} — ${esc(p.why)}</span></li>`).join("")}</ul>
+      <p style="color:var(--faint)">Costo: $0,0021 · in cache per questo capitolo</p>`;
+  }
+  if(k==="scritt"){
+    const conf = openConflicts();
+    return `<p><b>Idiomatico.</b> Scrive tutto il paragrafo. Un metodo per volta.</p>
+      ${conf?`<p style="color:var(--warn)">La proposta tocca ${conf} parole che vogliono cambiare anche Terminologo e Lettore.</p>`:""}
+      <p>Costo di una proposta: circa $0,0038.</p>
+      <div style="display:flex;gap:5px;margin-top:6px">
+        <button class="btn small" data-run="idiomatico">Scrivi</button>
+        <button class="btn small" data-run="letterale">Letterale</button>
+      </div>`;
+  }
+  const items = propsOf(k);
+  if(!items.length) return `<p>Nessuna proposta.</p>`;
+  return `<p>${items.length} parole proposte. Decidi qui o tocca la parola nel testo.</p>` +
+    items.map(({p,s})=>{
+      const done = p.st!=="pend";
+      const tag = p.st==="ok" ? "accettato" : p.blocked ? "superato" : "rifiutato";
+      return `<div class="pitem ${p.st==="ok"?"ok":p.st==="no"?"no":""}">
+        <div class="pt">«${esc(s.words)}» → <b>«${esc(p.to)}»</b></div>
+        <div class="pw2">${esc(p.why)}</div>
+        ${done?`<div style="margin-top:5px"><span class="tag">${tag}</span></div>`
+          :`<div class="pr"><button class="btn small okb" data-acc2="${s.id}|${p.h}">✓ Accetta</button>
+            <button class="btn small" data-ref2="${s.id}|${p.h}">✕ Rifiuta</button></div>`}
+      </div>`;
+    }).join("");
+}
+
+function runContrib(k){
+  if(k==="idiomatico"||k==="letterale"){ S.openRow=null; startWrite(k); return; }
+  toast("Nel mockup questo aiutante ha già proposto le sue parole.");
+}
+
+function renderCredits(){
+  const runs = buildRuns(S.text || "");
+  const count = {voce:0, term:0, lett:0, scritt:0};
+  let tot = 0, multi = 0;
+  runs.forEach(r=>{
+    const w = r.t.trim().split(/\s+/).filter(Boolean).length;
+    tot += w;
+    if(r.mark){
+      const hs = r.mark.hs;
+      if(hs.length > 1) multi += w;
+      else if(count[hs[0]] !== undefined) count[hs[0]] += w;
+    }
+  });
+  const colored = count.voce + count.term + count.lett + count.scritt + multi;
+  const pct = tot ? Math.round((colored/tot)*100) : 0;
+  const rows = Object.keys(count).filter(k=>count[k]>0)
+    .map(k=>`<span class="cr" style="--c:${AIUT[k].c}"><i></i>${AIUT[k].short} ${count[k]}</span>`).join("");
+  const conf = openConflicts();
+  $("#credits").innerHTML = `<div style="margin-bottom:5px"><b>Crediti del paragrafo</b></div>
+    ${rows || "<div style='color:var(--faint)'>Nessuna parola attribuita.</div>"}
+    ${multi?`<div style="margin-top:4px;color:var(--warn)">${multi} ${multi===1?"parola":"parole"} con più aiutanti</div>`:""}
+    <div style="margin-top:5px">tu il resto · ${pct}% colorato</div>
+    <div style="margin-top:6px;color:var(--faint)">${conf?conf+(conf===1?" conflitto":" conflitti")+" da decidere":S.pending?"Confronto in corso":"Nessun conflitto aperto"}</div>`;
+}
+
+/* ================================================================ comando */
+
+function renderCmd(){
+  const c = $("#cmd");
+  c.className = "cmd" + (S.chat ? " open" : "");
+  $("#cmdTag").textContent = "par. " + S.cur;
+  $("#cmdLog").innerHTML = S.msgs.map(m=>{
+    if(m.who==="me") return `<div class="msg me"><span class="who">tu</span><div class="tx">${esc(m.text)}</div></div>`;
+    return `<div class="msg"><span class="who">ai</span><div><div class="tx">${esc(m.text)}</div>
+      ${m.act?`<div class="act ${m.act.done?"done":""}"><div class="t">${esc(m.act.t)}</div>
+        <div class="s">${esc(m.act.s)}</div>
+        <div class="row"><button class="btn small primary" id="actYes">Conferma</button>
+        <button class="btn small" id="actNo">No</button></div></div>`:""}</div></div>`;
+  }).join("");
+  const yes = $("#actYes");
+  if(yes) yes.onclick = ()=>{
+    S.ban = true;
+    S.msgs.forEach(m=>{ if(m.act) m.act.done = true; });
+    renderCmd(); toast("Regola salvata nel glossario: «Stregatto» vietato");
+  };
+  const no = $("#actNo");
+  if(no) no.onclick = ()=>{
+    S.msgs.forEach(m=>{ if(m.act) m.act.done = true; });
+    renderCmd(); toast("Nessuna azione");
+  };
+}
+
+function sendCmd(){
+  const inp = $("#cmdIn"); const v = inp.value.trim(); if(!v) return;
+  S.chat = true;
+  S.msgs.push({who:"me", text:v});
+  S.msgs.push({who:"ai", text:"Posso fare questo. Un clic e parte una chiamata sola:", act:{
+    t:"Vietare «Stregatto» nel progetto", s:"Tocca 4 paragrafi. Costo: $0,0000. La chat non esegue da sola.", done:false}});
+  inp.value = "";
+  renderCmd();
+  $("#cmdLog").scrollTop = $("#cmdLog").scrollHeight;
+}
+
+/* ================================================================ cassetti */
+
+function openDrawer(kind){
+  S.drawer = kind;
+  $("#backdrop").classList.add("on");
+  $("#drawer").classList.add("on");
+  $("#drawer").setAttribute("aria-hidden","false");
+  if(kind==="ctrl") renderCtrl(); else renderGloss();
+}
+
+function closeDrawer(){
+  S.drawer = null;
+  $("#drawer").classList.remove("on");
+  $("#backdrop").classList.remove("on");
+  $("#drawer").setAttribute("aria-hidden","true");
+}
+
+function renderCtrl(){
+  $("#drawerTitle").textContent = "Controlli";
+  const termOk = propsOf("term").some(x=>x.p.st==="ok");
+  const conf = openConflicts();
+  const rep = termOk ? "ok" : "warn";
+  $("#drawerBody").innerHTML = `<p class="hint">I controlli segnalano. Non scrivono nel testo: per questo non hanno colore.</p>
+
+    <div class="check">
+      <div class="ch">Parole condivise <span class="badge ${conf?"warn":"ok"}">${conf?conf+" aperti":"nessuno"}</span></div>
+      <div class="cs">${conf
+        ? "Due aiutanti vogliono cambiare le stesse parole. Il numero accanto alla parola dice quanti sono. La scelta è tua."
+        : "Nessuna parola ha due proposte aperte."}</div>
+    </div>
+
+    <div class="check">
+      <div class="ch">Fedeltà <span class="badge ${S.ctrl?"warn":"mut"}">${S.ctrl?"1 segnalazione":"non eseguito"}</span></div>
+      <div class="cs">${S.ctrl
+        ? "Una frase si allontana dall’originale: <code>granché</code> al posto di «molto». Decidi tu se tenerla."
+        : "Spento di default. Costa una chiamata. Confronta la traduzione con l’originale."}</div>
+      ${S.ctrl?"":`<button class="btn small" id="ctrlRun" style="margin-top:7px">Esegui · $0,0128</button>`}
+    </div>
+
+    <div class="check">
+      <div class="ch">Prese di voce <span class="badge ok">3 su 3</span></div>
+      <div class="cs">Le parole chieste dalla Voce sono nel testo: «Scusami», «che strada prendere», «fece».</div>
+    </div>
+
+    <div class="check">
+      <div class="ch">Ripetizioni <span class="badge ${rep}">${termOk?"nessuna":"1"}</span></div>
+      <div class="cs">${termOk
+        ? "«Gatto» compare 3 volte, ma la prima menzione è piena: la ripetizione è voluta."
+        : "«Gatto» ripetuto 3 volte in 4 frasi."}</div>
+    </div>
+
+    <div class="check">
+      <div class="ch">Glossario <span class="badge ${rep}">${termOk?"1 su 1":"1 mancante"}</span></div>
+      <div class="cs">${termOk
+        ? "«Cheshire Cat» → «Gatto del Cheshire», alla prima menzione."
+        : "Il termine «Cheshire Cat» non è ancora entrato nel testo."}</div>
+    </div>`;
+
+  const r = $("#ctrlRun");
+  if(r) r.onclick = ()=>{ S.ctrl = true; renderCtrl(); toast("Fedeltà: una segnalazione. Il testo non cambia."); };
+}
+
+function renderGloss(){
+  $("#drawerTitle").textContent = "Glossario del progetto";
+  const rows = GLOSSARY.map(g=>`<div class="gloss"><span class="s">${esc(g.src)}</span>
+    <span class="t">${esc(g.tgt)}</span>${g.note?`<span class="nt">${esc(g.note)}</span>`:""}</div>`).join("");
+  const ban = S.ban ? `<div class="gloss banned"><span class="s">Stregatto</span><span class="t">vietato</span>
+    <span class="nt">Regola confermata in chat · par. 3</span></div>` : "";
+  $("#drawerBody").innerHTML = `<p class="hint">I termini entrano in ogni chiamata. Le parole del Terminologo arrivano da qui.</p>${rows}${ban}`;
+}
+
+/* ================================================================ scheda parola */
+
+function showPop(node, html){
+  const p = $("#pop");
+  p.className = "pop wide";
+  p.innerHTML = html;
+  p.style.top = "0px"; p.style.left = "0px";
+  p.classList.add("on");
+  const r = node.getBoundingClientRect();
+  const ph = p.offsetHeight, pw = p.offsetWidth;
+  let top = r.bottom + 8;
+  if(top + ph > window.innerHeight - 10){
+    const above = r.top - ph - 8;
+    top = above >= 10 ? above : Math.max(10, window.innerHeight - ph - 10);
+  }
+  const side = (document.querySelector(".integ") || document.querySelector(".aiuto")).getBoundingClientRect();
+  const edge = (window.innerWidth > 900 ? side.left : window.innerWidth) - pw - 10;
+  const left = Math.max(10, Math.min(r.left - 16, edge));
+  p.style.top = top + "px"; p.style.left = left + "px";
+  const x = $("#popX"); if(x) x.onclick = closePop;
+  return p;
+}
+
+function openPop(node){
+  const id = node.dataset.spot;
+  const vi = node.dataset.vi;
+  if(id){ const s = SPOTS.find(x=>x.id===id); if(s) cardSpot(node, s); return; }
+  if(vi!=null) cardVoce(node, VOCE_FISSE[+vi]);
+}
+
+function openSpot(id){
+  const s = SPOTS.find(x=>x.id===id); if(!s) return;
+  const node = document.querySelector(`[data-spot="${id}"]`);
+  if(node) cardSpot(node, s);
+}
+
+function propRow(s, p){
+  const a = AIUT[p.h];
+  const tag = p.st==="ok" ? "accettato" : p.st==="no" ? (p.blocked?"superato":"rifiutato") : "chiede";
+  const isScritt = p.h === "scritt";
+  const accTxt = isScritt ? "✓ Usa il paragrafo" : "✓ Accetta";
+  const refTxt = isScritt ? "✕ Rifiuta qui" : "✕ Rifiuta";
+  return `<div class="prop ${p.st==="ok"?"ok":p.st==="no"?"no":""}">
+    <span class="av" style="--c:${a.c}">${a.sign}</span>
+    <div>
+      <div class="pn">${a.name} <span class="tag">${tag}</span>${isScritt?`<span class="tag">paragrafo intero</span>`:""}</div>
+      <div class="pt">«${esc(s.words)}» → <b>«${esc(p.to)}»</b></div>
+      <div class="pw2">${esc(p.why)}</div>
+      ${p.st==="pend"?`<div class="pr">
+        <button class="btn small okb" data-acc="${p.h}">${accTxt}</button>
+        <button class="btn small" data-ref="${p.h}">${refTxt}</button></div>`:""}
+    </div></div>`;
+}
+
+function cardSpot(node, s){
+  const pend = s.props.filter(p=>p.st==="pend");
+  const hs = s.resolved ? [s.resolved.h]
+    : [...new Set(pend.map(p=>p.h))];
+  const color = hs.length > 2 ? "linear-gradient(90deg,var(--term),var(--lett),var(--scritt))"
+    : hs.length > 1 ? "linear-gradient(90deg,var(--term),var(--lett))" : AIUT[hs[0]].c;
+  const scrittPend = pend.some(p=>p.h === "scritt");
+  const head = s.resolved
+    ? `Hai scelto: ${AIUT[s.resolved.h].short}`
+    : hs.length > 1 ? `${hs.length} aiutanti su questa frase` : "1 aiutante su questa frase";
+  const word = s.resolved ? s.resolved.to : s.words;
+
+  const p = showPop(node, `<div class="ph"><i style="background:${color}"></i>Parole condivise
+      <span style="margin-left:auto;color:var(--faint);font-weight:600">${head}</span>
+      <button class="icon" id="popX" style="width:20px;height:20px;font-size:11px">✕</button></div>
+    <div class="pw">«${esc(word)}»</div>
+    <p class="pqs">${s.resolved
+      ? (()=>{const o = s.props.find(x=>x.st==="no");
+          return o ? `Le altre proposte non sono più possibili: puntavano alle parole di prima.`
+                   : "Decisione presa. Il testo è cambiato solo qui.";})()
+      : scrittPend ? "Lo Scrittore tocca le stesse parole, ma scrive il paragrafo intero. Se usi il suo paragrafo, vince lui e gli altri due decadono. Se accetti una parola, il paragrafo si scarta."
+      : "Le icone qui sotto sono gli aiutanti. Accetti un aiutante per volta."}</p>
+    <div class="props">${s.props.map(p2=>propRow(s, p2)).join("")}</div>
+    <div class="pf">${s.resolved?"Il testo cambia solo con il tuo clic."
+      : scrittPend ? "Scelta intera o scelta a parole: non si mescolano."
+      : "Il testo cambia solo con un tuo clic. Accettare uno chiude la proposta dell’altro."}</div>`);
+
+  p.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>accept(s, b.dataset.acc));
+  p.querySelectorAll("[data-ref]").forEach(b=>b.onclick=()=>reject(s, b.dataset.ref));
+}
+
+function cardVoce(node, v){
+  const a = AIUT.voce;
+  const p = showPop(node, `<div class="ph"><i style="background:${a.c}"></i>Voce dell’autore
+      <span style="margin-left:auto;color:var(--faint);font-weight:600">parola già nel testo</span>
+      <button class="icon" id="popX" style="width:20px;height:20px;font-size:11px">✕</button></div>
+    <div class="pw">«${esc(v.words)}»</div>
+    <p class="pqs">La Voce scrive per prima. Queste parole non hanno altri aiutanti sopra.</p>
+    <div class="props"><div class="prop ok">
+      <span class="av" style="--c:${a.c}">V</span>
+      <div><div class="pn">Voce dell’autore <span class="tag">accettato</span></div>
+      <div class="pt">«${esc(v.from)}» → <b>«${esc(v.words)}»</b></div>
+      <div class="pw2">${esc(v.why)}</div></div></div></div>
+    <div class="pf">Se non ti piace, riscrivi la parola a mano: il colore sparisce.</div>`);
+  const x = p.querySelector("#popX"); if(x) x.onclick = closePop;
+}
+
+function accept(s, h, openIt = true){
+  if(isHanded()){ toast("Paragrafo già consegnato all’editor. Riapri le decisioni per cambiarlo."); return; }
+  const p = s.props.find(x=>x.h===h && x.st==="pend"); if(!p) return;
+  if(h === "scritt"){ applyProposal(); if(openIt) openSpot(s.id); return; }
+
+  /* una parola accettata manda a monte il paragrafo intero */
+  let scartato = false;
+  if(S.pending){
+    S.pending = null;
+    SPOTS.forEach(sp=>sp.props.forEach(o=>{
+      if(o.h === "scritt" && o.st === "pend"){ o.st = "no"; o.blocked = true; scartato = true; }
+    }));
+  }
+
+  p.st = "ok";
+  s.props.forEach(o=>{ if(o !== p && o.st === "pend"){ o.st = "no"; o.blocked = true; } });
+  s.resolved = {h:p.h, to:p.to, from:s.words};
+  S.text = S.text.replace(s.words, p.to);
+  S.edited = true;
+  renderAll();
+  toast(scartato
+    ? `${AIUT[h].short}: «${p.to}» è nel testo · paragrafo dello Scrittore scartato`
+    : `${AIUT[h].short}: «${p.to}» è nel testo · l’altra proposta decade`);
+  if(openIt) openSpot(s.id);
+}
+
+function reject(s, h, openIt = true){
+  const p = s.props.find(x=>x.h===h && x.st==="pend"); if(!p) return;
+  if(h === "scritt"){
+    S.pending.chunks[p.chunk].on = false;
+    p.st = "no";
+    renderAll();
+    toast("Punto tolto dal paragrafo: le parole restano com’erano.");
+    if(openIt) openSpot(s.id);
+    return;
+  }
+  p.st = "no";
+  renderAll();
+  const rest = s.props.filter(x=>x.st==="pend").length;
+  toast(rest ? `Rifiutata · resta ${rest} aiutante su queste parole` : "Rifiutata. Il testo resta com’era.");
+  if(openIt){ if(document.querySelector(`[data-spot="${s.id}"]`)) openSpot(s.id); else closePop(); }
+}
+
+function closePop(){ $("#pop").classList.remove("on"); }
+
+/* ================================================================ integrazione */
+
+function isHanded(){ return S.handed.has(S.cur); }
+
+function previewText(){
+  if(!S.pending) return S.text;
+  return S.pending.chunks.map(c=>{
+    if(c.k==="keep") return c.t;
+    if(c.k==="ins") return c.on ? c.add : "";
+    return c.on ? c.add : c.del;
+  }).join("");
+}
+
+function singlePending(){
+  return SPOTS.filter(s=>!s.resolved && s.props.filter(p=>p.st==="pend").length === 1).length;
+}
+
+function integBlockers(){
+  const out = [];
+  if(!S.text && !S.pending) out.push(["Nessun testo.", "Avvia il lavoro, oppure scrivi nel paragrafo."]);
+  if(S.pending) out.push(["La proposta dello Scrittore è aperta.", "Usa il paragrafo, oppure scartalo."]);
+  const conf = openConflicts();
+  if(conf) out.push([conf + (conf===1 ? " parola con più aiutanti." : " parole con più aiutanti."),
+    "Tocca la parola e accetta un aiutante."]);
+  return out;
+}
+
+function renderInteg(){
+  const handed = isHanded();
+  const prev = previewText();
+  const block = integBlockers();
+  const conf = openConflicts();
+  const single = singlePending();
+  const done = SPOTS.filter(s=>s.resolved).length + VOCE_FISSE.length;
+
+  const approved = statusOf(S.cur)==="approved";
+  const pill = approved ? `<span class="pill approved" id="apPill">Approvato</span>`
+    : handed ? `<span class="pill draft" id="apPill">Consegnato</span>`
+    : S.pending ? `<span class="pill draft" id="apPill">Proposta</span>`
+    : `<span class="pill ${S.text?"draft":"todo"}" id="apPill">${S.text?"Bozza":"Vuoto"}</span>`;
+  $("#apPill").outerHTML = pill;
+
+  const rows = handed
+    ? `<div class="icheck ok"><i>✓</i><div><b>Consegnato al traduttore.</b>
+        <span>Da qui in poi il testo è suo. I colori restano come firma.</span></div></div>`
+    : block.length
+      ? block.map(([t,s])=>`<div class="icheck no"><i>!</i><div><b>${t}</b><span>${s}</span></div></div>`).join("")
+      : `<div class="icheck ok"><i>✓</i><div><b>Pronto per l’editor.</b>
+          <span>Nessun conflitto e nessuna proposta aperta.</span></div></div>`;
+
+  $("#integBody").innerHTML = `
+    <div class="iprev ${handed?"handed":""}">
+      <div class="ih">Cosa arriva all’editor</div>
+      <div class="it">${prev ? runsHtml(buildRuns(prev), false) : ""}</div>
+      <div class="if">${handed ? "Il paragrafo è uscito dagli aiutanti."
+        : S.pending ? "Anteprima della proposta: il testo vero cambia solo con un tuo clic."
+        : "Parole colorate: la firma di chi le ha proposte."}</div>
+    </div>
+    <div class="istat">
+      <span>${done} ${done===1?"decisione chiusa":"decisioni chiuse"}</span>
+      <span>${conf} ${conf===1?"condivisa":"condivise"}</span>
+      ${single?`<span>${single} ${single===1?"aperta fuori":"aperte fuori"}</span>`:""}
+    </div>
+    ${rows}`;
+
+  $("#integFoot").innerHTML = approved
+    ? `<span class="h2">Paragrafo approvato. La sequenza è finita.</span>`
+    : handed
+    ? `<button class="btn small primary" id="approveBtn">✓ Approva il paragrafo</button>
+       <button class="btn small" id="undoHandoff">Riapri le decisioni</button>`
+    : `<button class="btn small primary" id="handoff" ${block.length?"disabled":""}>✓ Passa all’editor</button>
+       <span class="h2">${block.length
+          ? "Prima chiudi i punti qui sopra."
+          : "Primo passo: il paragrafo esce dagli aiutanti."}</span>`;
+
+  const b = $("#handoff"); if(b) b.onclick = handoff;
+  const ap = $("#approveBtn"); if(ap) ap.onclick = approve;
+  const u = $("#undoHandoff"); if(u) u.onclick = ()=>{
+    S.handed.delete(S.cur); renderAll();
+    toast("Decisioni riaperte. Puoi cambiare ancora.");
+  };
+}
+
+function handoff(){
+  if(isHanded() || integBlockers().length) return;
+  S.handed.add(S.cur);
+  S.menu = false; closePop();
+  renderAll();
+  toast("Consegnato all’editor del traduttore. Le decisioni sono chiuse.");
+}
+
+/* ================================================================ progresso */
+
+function renderProg(){
+  const n = S.approved.size;
+  $("#progFill").style.width = (n/8*100) + "%";
+  $("#progTxt").innerHTML = `<b>${n}</b>/8`;
+}
+
+/* ================================================================ render */
+
+function renderAll(){
+  renderRail(); renderCenter(); renderRows(); renderCredits(); renderCmd(); renderProg(); renderInteg();
+}
+
+/* ================================================================ guida */
+
+const STEPS = [
+  {t:"La Voce parte per prima",
+   d:"Non è l’ultima scelta: decide le parole prima degli altri. Le sue parole sono in viola.",
+   run(){ reset(); S.openRow="voce"; renderAll(); spot("#rows"); }},
+  {t:"Due aiutanti sulla stessa parola",
+   d:"Il numero accanto alla parola dice quanti la vogliono cambiare. Un clic apre le loro icone, con Accetta e Rifiuta.",
+   run(){ reset(); renderAll(); spot("#apText"); setTimeout(()=>openSpot("s1"),80); }},
+  {t:"Accetti uno: l’altro decade",
+   d:"L’aiutante scelto scrive nel testo. L’altra proposta puntava alle parole di prima: non si può più usare.",
+   run(){ reset(); renderAll(); accept(SPOTS[0], "term"); spot("#apText"); }},
+  {t:"Anche lo Scrittore entra nel conflitto",
+   d:"La sua proposta tocca «molto» e «per uscire di qui»: le stesse parole di Terminologo e Lettore. La scheda ora ha tre icone.",
+   run(){ reset(); S.writing="idiomatico"; renderAll(); spot("#apText");
+     setTimeout(()=>{ if(S.writing==="idiomatico"){ S.writing=null;
+       setPending(DIFF.map(c=>({...c,on:true}))); renderAll(); spot("#apText");
+       setTimeout(()=>openSpot("s1"),80); } }, 900); }},
+  {t:"Usa il paragrafo: vince lo Scrittore",
+   d:"La sua unità è il paragrafo intero. Con «Usa il paragrafo» le proposte degli altri due decadono su quelle parole.",
+   run(){ reset(); setPending(DIFF.map(c=>({...c,on:true}))); renderAll(); spot("#apText");
+     setTimeout(()=>{ applyProposal(); openSpot("s1"); spot("#apText"); }, 120); }},
+  {t:"Integrazione: prima dell’editor",
+   d:"La colonna a destra unisce le scelte e mostra il paragrafo come arriverà all’editor. Finché resta un conflitto, «Passa all’editor» è spento.",
+   run(){ reset(); renderAll();
+     accept(SPOTS[0],"term",false); accept(SPOTS[2],"lett",false); renderAll();
+     spot("#integPanel"); setTimeout(()=>spot("#handoff"),80); }},
+  {t:"I controlli non scrivono",
+   d:"Parole condivise, fedeltà, ripetizioni, glossario: segnalano. Per questo non hanno colore.",
+   run(){ reset(); renderAll(); setTimeout(()=>openDrawer("ctrl"),120); spot("#ctrlBtn"); }},
+  {t:"Consegna, poi approva",
+   d:"Una sequenza sola: prima la consegna all’editor, poi l’approvazione. Il paragrafo passa a 4 su 8. I colori restano come firma.",
+   run(){ reset(); renderAll(); accept(SPOTS[0], "term", false); accept(SPOTS[1], "lett", false);
+     handoff(); spot("#integFoot"); }}
+];
+
+function reset(){
+  SPOTS = freshSpots();
+  S.pending=null; S.writing=null; S.menu=false; S.iso=null;
+  S.openRow=null; S.edited=false; S.text=BASE_TEXT; S.ctrl=false; S.ban=false; S.chat=false; S.msgs=[];
+  S.handed=new Set(); S.approved=new Set([1,2,8]);
+  document.body.classList.remove("iso");
+  closeDrawer(); closePop();
+  document.querySelectorAll(".spot").forEach(n=>n.classList.remove("spot"));
+}
+
+function spot(sel){
+  document.querySelectorAll(".spot").forEach(n=>n.classList.remove("spot"));
+  const n = document.querySelector(sel); if(n) n.classList.add("spot");
+}
+
+function goStep(i){
+  S.step = Math.max(1, Math.min(STEPS.length, i));
+  const st = STEPS[S.step-1];
+  S.guide = true; $("#guide").classList.remove("off");
+  $("#stepN").textContent = S.step + "/" + STEPS.length;
+  $("#stepT").textContent = st.t;
+  $("#stepD").textContent = st.d;
+  $("#dots").innerHTML = STEPS.map((_,j)=>`<i class="${j===S.step-1?"on":""}"></i>`).join("");
+  st.run();
+}
+
+/* ================================================================ eventi */
+
+$("#stepNext").onclick = ()=>goStep(S.step+1);
+$("#stepPrev").onclick = ()=>goStep(S.step-1);
+$("#guideClose").onclick = ()=>{ $("#guide").classList.add("off"); S.guide=false;
+  document.querySelectorAll(".spot").forEach(n=>n.classList.remove("spot")); };
+$("#helpBtn").onclick = ()=>goStep(S.step);
+$("#ctrlBtn").onclick = ()=>openDrawer("ctrl");
+$("#glossBtn").onclick = ()=>openDrawer("gloss");
+$("#drawerClose").onclick = closeDrawer;
+$("#backdrop").onclick = closeDrawer;
+$("#cmdSend").onclick = sendCmd;
+$("#cmdIn").onkeydown = e=>{ if(e.key==="Enter") sendCmd(); };
+$("#cmdIn").onfocus = ()=>{ if(!S.chat){ S.chat=true; renderCmd(); } };
+
+$("#apText").addEventListener("click", e=>{
+  const w = e.target.closest(".w");
+  if(w){ if(S.iso){ S.iso=null; document.body.classList.remove("iso");
+      document.querySelectorAll("#apText .w").forEach(n=>n.classList.remove("on")); renderLegend(); }
+    openPop(w); return; }
+  const sp = e.target.closest("[data-spot]");
+  if(sp && S.pending){ openSpot(sp.dataset.spot); return; }
+  const h = e.target.closest("[data-h]");
+  if(h && S.pending){
+    const i = +h.dataset.h;
+    S.pending.chunks[i].on = !S.pending.chunks[i].on;
+    renderCenter();
+  }
+});
+
+/* digitazione: le parole toccate perdono il colore */
+$("#apText").addEventListener("input", ()=>{
+  const sel = window.getSelection();
+  let n = sel && sel.anchorNode;
+  if(n && n.nodeType === 3) n = n.parentElement;
+  const w = n && n.closest ? n.closest(".w") : null;
+  if(w && (w.dataset.spot || w.dataset.vi != null)){
+    w.classList.remove("w","v","t","l","s","multi");
+    const c = w.querySelector(".cnt"); if(c) c.remove();
+    w.removeAttribute("data-spot"); w.removeAttribute("data-vi");
+    S.edited = true;
+    renderCredits();
+  } else if(!S.edited){
+    S.edited = true; renderCredits();
+    $("#apMeta").textContent = "toccato da te";
+  }
+});
+
+document.addEventListener("keydown", e=>{
+  if(e.key==="Escape"){ closePop(); closeDrawer(); if(S.menu){ S.menu=false; renderFoot(); } }
+  if(e.target.matches("input,textarea,[contenteditable='true']")) return;
+  if(e.key==="j"||e.key==="J"){ selectSeg(Math.max(1,S.cur-1)); }
+  if(e.key==="k"||e.key==="K"){ selectSeg(Math.min(8,S.cur+1)); }
+  if((e.ctrlKey||e.metaKey) && e.key==="Enter"){ e.preventDefault(); approve(); }
+});
+
+window.addEventListener("resize", closePop);
+
+/* ================================================================ avvio */
+renderAll();
+goStep(1);
+</script>
+</body>
+</html>
