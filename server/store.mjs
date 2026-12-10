@@ -174,12 +174,24 @@ export function progress() {
 
 /* ------------------------------------------------------------ azioni */
 
+/** Il modello a volte aggiunge puntini o virgolette alle stringhe. Le togliamo,
+ *  e scartiamo la modifica se la stringa non è nel testo. */
+function clean(s) {
+  let t = String(s ?? "").trim();
+  for (let i = 0; i < 3; i++) {
+    t = t.replace(/^(?:\.{2,}|…)+\s*/, "").replace(/\s*(?:\.{2,}|…)+$/, "")
+      .replace(/^[«»"'“”‘’\s]+/, "").replace(/[«»"'“”‘’\s]+$/, "");
+  }
+  return t.trim();
+}
+
 export function suggestionsMerged(id, props) {
   const e = entry(id);
   if (props.voce) { e.base = props.voce; e.manual = false; }
   e.edits = e.edits.filter(x => x.st !== "pend" || (x.h !== "term" && x.h !== "lett"));
   const add = (list, h) => (Array.isArray(list) ? list : [])
-    .filter(x => x && typeof x.from === "string" && x.from.trim() && typeof x.to === "string" && x.from !== x.to)
+    .map(x => (x ? { from: clean(x.from), to: clean(x.to), why: x.why } : null))
+    .filter(x => x && x.from && x.to && x.from !== x.to && e.base.includes(x.from))
     .slice(0, 4)
     .forEach((x, i) => e.edits.push({
       id: `${h}-${Date.now().toString(36)}-${i}`,

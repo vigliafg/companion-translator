@@ -32,7 +32,7 @@ function loadEnv() {
     const i = s.indexOf("=");
     const k = s.slice(0, i).trim();
     const v = s.slice(i + 1).trim().replace(/^["']|["']$/g, "");
-    if (!(k in process.env)) process.env[k] = v;
+    process.env[k] = v;
   }
 }
 

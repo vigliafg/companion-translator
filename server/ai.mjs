@@ -30,7 +30,8 @@ const termPrompt = (source, base, glossary) => `Sei il Terminologo. Lavori sul t
 Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
 
 Proponi al massimo 3 modifiche che allineano i termini del glossario.
-Ogni modifica sostituisce una stringa ESATTA del testo italiano. Non inventare stringhe.
+Ogni modifica sostituisce una stringa ESATTA del testo italiano, copiata lettera per lettera.
+Non inventare stringhe. Non mettere puntini di sospensione né virgolette attorno alle stringhe.
 Rispondi con {"edits":[{"from":"...","to":"...","why":"..."}]}. Se non serve nulla: {"edits":[]}.
 
 TESTO ITALIANO:
@@ -41,7 +42,8 @@ ${source}`;
 
 const lettPrompt = (source, base) => `Sei il Lettore. Lavori sul testo italiano già scritto.
 Proponi al massimo 2 modifiche per rendere più chiare le frasi difficili. Non cambiare il senso.
-Ogni modifica sostituisce una stringa ESATTA del testo italiano. Non inventare stringhe.
+Ogni modifica sostituisce una stringa ESATTA del testo italiano, copiata lettera per lettera.
+Non inventare stringhe. Non mettere puntini di sospensione né virgolette attorno alle stringhe.
 Rispondi con {"edits":[{"from":"...","to":"...","why":"..."}]}. Se non serve nulla: {"edits":[]}.
 
 TESTO ITALIANO:
