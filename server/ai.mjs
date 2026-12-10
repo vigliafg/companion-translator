@@ -28,9 +28,13 @@ ${source}`;
 
 const termPrompt = (source, base, glossary) => `Sei il Terminologo. Lavori sul testo italiano già scritto.
 Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
+Il testo italiano usa solo la parte italiana del glossario. La parte inglese non deve mai comparire.
+Se un termine è già corretto, non proporre nulla.
 
 Proponi al massimo 3 modifiche che allineano i termini del glossario.
 Ogni modifica sostituisce una stringa ESATTA del testo italiano, copiata lettera per lettera.
+Se il termine italiano cambia genere, numero o articolo, includi nella stringa anche l’articolo
+o la parola vicina: «il March Hare» -> «la Lepre Marzolina», non «il Lepre Marzolina».
 Non inventare stringhe. Non mettere puntini di sospensione né virgolette attorno alle stringhe.
 Rispondi con {"edits":[{"from":"...","to":"...","why":"..."}]}. Se non serve nulla: {"edits":[]}.
 

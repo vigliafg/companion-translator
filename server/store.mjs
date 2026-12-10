@@ -192,6 +192,7 @@ export function suggestionsMerged(id, props) {
   const add = (list, h) => (Array.isArray(list) ? list : [])
     .map(x => (x ? { from: clean(x.from), to: clean(x.to), why: x.why } : null))
     .filter(x => x && x.from && x.to && x.from !== x.to && e.base.includes(x.from))
+    .filter(x => !project.glossary.some(g => x.to.toLowerCase().includes(g.src.toLowerCase())))
     .slice(0, 4)
     .forEach((x, i) => e.edits.push({
       id: `${h}-${Date.now().toString(36)}-${i}`,
@@ -214,6 +215,7 @@ export function decide(id, editId, action) {
   const e = entry(id);
   const ed = e.edits.find(x => x.id === editId);
   if (!ed) throw httpError(404, "Proposta non trovata.");
+  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
   if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
   if (action === "accept") {
     ed.st = "acc";
@@ -237,6 +239,7 @@ export function decide(id, editId, action) {
 export function decideWriter(id, action) {
   const e = entry(id);
   if (!e.writer) throw httpError(404, "Nessuna proposta dello Scrittore.");
+  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
   if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
   if (action === "accept") {
     e.base = e.writer.text;
@@ -254,6 +257,7 @@ export function decideWriter(id, action) {
 
 export function setText(id, text) {
   const e = entry(id);
+  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
   if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
   e.base = String(text || "");
   e.manual = true;
