@@ -89,3 +89,5 @@ docs/piano.md      piano tecnico e prossimi passi
 
 Prima versione funzionante: un progetto, un utente, stato su file. Nessun login
 e nessun database. Il piano completo è in [docs/piano.md](docs/piano.md).
+Lo stato del lavoro, i limiti e i prossimi passi sono in
+[docs/handoff.md](docs/handoff.md).
