@@ -74,8 +74,8 @@ async function api(req, res, parts) {
     const what = parts[2];
     if (!what && method === "GET") return send(res, 200, store.documentInfo());
     if (what === "import" && method === "POST") {
-      const { name, text } = await body(req);
-      return send(res, 200, store.importDocument({ name, text }));
+      const { name, text, force } = await body(req);
+      return send(res, 200, store.importDocument({ name, text, force: force === true }));
     }
     if (what === "analyze" && method === "POST") {
       const info = store.documentInfo();
@@ -87,7 +87,9 @@ async function api(req, res, parts) {
       return send(res, 200, store.setBlock(await body(req)));
     }
     if (what === "sample" && method === "POST") {
-      return send(res, 200, { ...store.loadSample(), project: { ...store.summary(), provider: providerName(), progress: store.progress() } });
+      const { force } = await body(req);
+      const out = store.loadSample({ force: force === true });
+      return send(res, 200, { ...out, project: { ...store.summary(), provider: providerName(), progress: store.progress() } });
     }
     return send(res, 404, { error: "Percorso non trovato." });
   }
@@ -166,7 +168,7 @@ http.createServer(async (req, res) => {
   } catch (err) {
     const status = err.status || 500;
     if (status >= 500) console.error(err);
-    send(res, status, { error: err.message || "Errore interno." });
+    send(res, status, { error: err.message || "Errore interno.", code: err.code || null });
   }
 }).listen(PORT, HOST, () => {
   console.log(`Companion Translator su http://${HOST}:${PORT} · provider: ${providerName()}`);

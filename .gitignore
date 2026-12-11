@@ -1,5 +1,7 @@
 node_modules/
 .env
 data/state.json
+data/document.json
+data/backups/
 *.log
 .DS_Store

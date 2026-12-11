@@ -20,7 +20,12 @@ async function api(path, body) {
     : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
   const r = await fetch(path, opts);
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "Errore del server.");
+  if (!r.ok) {
+    const err = new Error(d.error || "Errore del server.");
+    err.status = r.status;
+    err.code = d.code || null;
+    throw err;
+  }
   return d;
 }
 
@@ -475,7 +480,7 @@ function renderSheet() {
 
   $("#shImport").onclick = doImport;
   $("#shAnalyze").onclick = doAnalyze;
-  $("#shSample").onclick = doSample;
+  $("#shSample").onclick = () => doSample();
 
   $("#shBody").querySelectorAll("[data-lvl]").forEach(sel => {
     sel.onchange = async () => {
@@ -509,15 +514,23 @@ async function doImport() {
   const text = $("#shText").value.trim();
   const name = $("#shName").value.trim() || "Documento importato";
   if (!text) { toast("Incolla un testo."); return; }
-  if (!confirm("Il testo nuovo sostituisce quello aperto e azzera lo stato dei paragrafi. Continuo?")) return;
+  if (!confirm("Il testo nuovo sostituisce quello aperto e azzera lo stato dei paragrafi.\nPrima salvo una copia in data/backups. Continuo?")) return;
+  await runImport(name, text, false);
+}
+
+async function runImport(name, text, force) {
   try {
-    sh = await api("/api/document/import", { name, text });
+    sh = await api("/api/document/import", { name, text, force });
     renderSheet();
     await refresh();
     const id = firstParagraph(sh.tree);
     if (id !== null) await select(id);
-    toast(`${sh.document.blocks.length} blocchi, ${sh.document.candidates.length} candidati titolo.`);
+    toast(`${sh.document.blocks.length} blocchi, ${sh.document.candidates.length} candidati. Copia in ${sh.backup || "non salvata"}.`);
   } catch (e) {
+    if (e.code === "approved" && !force) {
+      if (!confirm(`${e.message}\n\nLa copia la salvo prima di sostituire. Vuoi andare avanti?`)) return;
+      return runImport(name, text, true);
+    }
     toast(e.message);
   }
 }
@@ -541,10 +554,10 @@ async function doAnalyze() {
   }
 }
 
-async function doSample() {
-  if (!confirm("Riapro il testo di esempio e azzero lo stato. Continuo?")) return;
+async function doSample(force = false) {
+  if (!force && !confirm("Riapro il testo di esempio e azzero lo stato.\nPrima salvo una copia in data/backups. Continuo?")) return;
   try {
-    const d = await api("/api/document/sample", {});
+    const d = await api("/api/document/sample", { force });
     sh = d;
     P = d.project;
     renderSheet();
@@ -552,8 +565,12 @@ async function doSample() {
     renderTree();
     const id = firstParagraph(P.chapters);
     if (id !== null) await select(id);
-    toast("Testo di esempio riaperto.");
+    toast(`Testo di esempio riaperto. Copia in ${d.backup || "non salvata"}.`);
   } catch (e) {
+    if (e.code === "approved" && !force) {
+      if (!confirm(`${e.message}\n\nLa copia la salvo prima. Vuoi andare avanti?`)) return;
+      return doSample(true);
+    }
     toast(e.message);
   }
 }

@@ -19,6 +19,11 @@ Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
   Struttura apre il pannello di importazione: incolli il testo, il codice lo
   spezza in blocchi e segna i candidati titolo, l'IA dice quali sono titoli e
   di che livello. Il testo non viene mai riscritto.
+- **Copie di sicurezza.** Prima di sostituire il documento (import o
+  «Apri Alice») il server salva documento e stato in `data/backups/`, ultime 15
+  copie. La cartella non è versionata. Se ci sono paragrafi approvati, la
+  sostituzione si ferma con un avviso e serve una conferma esplicita.
+  Il ripristino non è automatico: la copia è un file JSON da leggere a mano.
 - **Id stabili.** L'id di un paragrafo è l'id del suo blocco. Se più avanti
   aggiungi un titolo, il lavoro già fatto resta attaccato al suo paragrafo.
 - Testo di esempio: Alice divisa in 4 capitoli e 6 sottocapitoli, 8 paragrafi.

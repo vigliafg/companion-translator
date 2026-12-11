@@ -76,6 +76,10 @@ Poi correggi a mano: livello, blocco di testo, esclusione di indici e note.
 Funziona con testo incollato o file `.txt` e `.md`. Il `.docx` diretto non è
 ancora letto.
 
+Prima di sostituire il documento il server salva una copia di documento e stato
+in `data/backups/` (le ultime 15 copie). Se ci sono paragrafi approvati,
+l'importazione si ferma con un avviso e chiede una conferma esplicita.
+
 ## Struttura
 
 ```

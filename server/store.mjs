@@ -8,6 +8,7 @@ const DATA = path.join(ROOT, "data");
 const STATE = path.join(DATA, "state.json");
 const DOC = path.join(DATA, "document.json");
 const SEED = path.join(DATA, "project.json");
+const BACKUPS = path.join(DATA, "backups");
 
 export const HELPERS = {
   ai: { name: "Aiutante", short: "Aiutante", color: "#7A4E7E", cls: "a", sign: "A" }
@@ -403,10 +404,53 @@ export function documentInfo() {
   };
 }
 
-export function importDocument({ name, text }) {
+/* ------------------------------------------------------ copie di sicurezza */
+
+/** Copia documento e stato prima di sostituirli. Tiene le ultime 15 copie. */
+function backupCurrent(why) {
+  try {
+    fs.mkdirSync(BACKUPS, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const file = path.join(BACKUPS, `${stamp}-${why}.json`);
+    const done = progress().approved;
+    fs.writeFileSync(file, JSON.stringify({
+      when: new Date().toISOString(),
+      why,
+      approved: done,
+      document: doc,
+      state
+    }, null, 2));
+    pruneBackups();
+    return path.relative(ROOT, file);
+  } catch (err) {
+    console.error("Copia di sicurezza non riuscita:", err.message);
+    return null;
+  }
+}
+
+function pruneBackups(keep = 15) {
+  try {
+    const files = fs.readdirSync(BACKUPS).filter(f => f.endsWith(".json")).sort();
+    for (const f of files.slice(0, Math.max(0, files.length - keep))) {
+      fs.unlinkSync(path.join(BACKUPS, f));
+    }
+  } catch {}
+}
+
+function guardApproved() {
+  const done = progress().approved;
+  if (!done) return 0;
+  const err = httpError(409, `Ci sono ${done} ${done === 1 ? "paragrafo approvato" : "paragrafi approvati"}. Se sostituisci il documento, quel lavoro esce dalla vista.`);
+  err.code = "approved";
+  throw err;
+}
+
+export function importDocument({ name, text, force = false }) {
   const blocks = splitText(text);
   if (!blocks.length) throw httpError(400, "Il testo è vuoto.");
   if (blocks.length > 3000) throw httpError(400, "Il testo è troppo lungo: massimo 3000 blocchi.");
+  if (!force) guardApproved();
+  const backup = backupCurrent("import");
   doc = {
     title: String(name || "Documento importato").slice(0, 120),
     name: String(name || "").slice(0, 120),
@@ -420,7 +464,7 @@ export function importDocument({ name, text }) {
   reindex();
   persistDoc();
   persist();
-  return documentInfo();
+  return { ...documentInfo(), backup };
 }
 
 export function applyHeadings(headings) {
@@ -461,11 +505,13 @@ export function setBlock({ id, kind, level }) {
   return documentInfo();
 }
 
-export function loadSample() {
+export function loadSample({ force = false } = {}) {
+  if (!force) guardApproved();
+  const backup = backupCurrent("esempio");
   try { fs.unlinkSync(DOC); } catch {}
   doc = readDoc();
   state = { paragraphs: {} };
   reindex();
   persist();
-  return documentInfo();
+  return { ...documentInfo(), backup };
 }
