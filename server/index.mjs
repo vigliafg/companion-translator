@@ -129,6 +129,8 @@ async function api(req, res, parts) {
   if (!action && method === "GET") return send(res, 200, { paragraph: view(id) });
 
   if (action === "suggest" && method === "POST") {
+    const { force } = await body(req);
+    if (force !== true && !store.shouldAsk(id)) return send(res, 200, { skipped: true, paragraph: view(id) });
     const p = store.projectInfo().blocks.find(x => x.id === id);
     const e = store.entry(id);
     const out = await runHelpers({

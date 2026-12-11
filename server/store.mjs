@@ -49,7 +49,7 @@ function reindex() {
 }
 
 function blank(id) {
-  return { id, base: "", edits: [], handed: false, approved: false, manual: false };
+  return { id, base: "", edits: [], handed: false, approved: false, manual: false, askedFor: "" };
 }
 
 function readState() {
@@ -168,6 +168,7 @@ export function view(id, checksFor) {
     edits: e.edits.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null, st: x.st })),
     openEdits: live.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null })),
     handed: e.handed,
+    canAsk: shouldAsk(id),
     approved: e.approved,
     checks: checksFor ? checksFor(e, p, text, open, doc.glossary || []) : [],
     words: text.trim() ? text.trim().split(/\s+/).length : 0
@@ -279,6 +280,15 @@ function resolveFrom(base, from) {
   return null;
 }
 
+/** L'aiutante parte da solo quando apri un paragrafo, se c'è qualcosa da fare. */
+export function shouldAsk(id) {
+  const e = entry(id);
+  if (e.approved || e.handed) return false;
+  if (!e.base.trim()) return true;
+  if (e.edits.some(x => x.st === "pend")) return false;
+  return e.askedFor !== e.base;
+}
+
 export function suggestionsMerged(id, out) {
   const e = entry(id);
   const fresh = italianQuotes(String(out.text || "").trim());
@@ -307,6 +317,8 @@ export function suggestionsMerged(id, out) {
       warn: guardEdit(e.base, hit.text, to)
     });
   }
+
+  e.askedFor = e.base;
 
   list.forEach((x, i) => e.edits.push({
     id: `ai-${Date.now().toString(36)}-${i}`,
@@ -356,6 +368,7 @@ export function setText(id, text) {
   e.base = String(text || "");
   e.manual = true;
   e.edits = [];
+  e.askedFor = "";
   persist();
   return view(id);
 }

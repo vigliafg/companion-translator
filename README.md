@@ -10,6 +10,10 @@ Nessun modello scrive nel testo senza un clic del traduttore.
 - **Un aiutante solo**, colore viola. Scrive la prima versione italiana e
   propone fino a 4 modifiche, ognuna con il suo angolo: `letterale`,
   `idiomatico`, `voce` dell'autore.
+- **Parte da solo.** Scegli un paragrafo e l'aiutante lavora subito: se il
+  paragrafo è vuoto scrive la prima versione, altrimenti propone le modifiche.
+  Non riparte se c'è già una proposta aperta o se ha già lavorato su quel
+  testo. «Chiedi di nuovo» forza una nuova chiamata.
 - Il clic su una parola sottolineata apre la proposta: accetti o rifiuti. Solo
   il clic del traduttore cambia il testo.
 - Colonna **Integrazione**: anteprima del testo che arriva all'editor, controlli

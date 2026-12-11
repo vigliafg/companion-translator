@@ -10,7 +10,8 @@ let P = null;
 let V = null;
 let cur = 1;
 let openRow = null;
-let busy = false;
+let asking = false;
+let askSeq = 0;
 let dcTimer = 0;
 const closed = new Set();
 
@@ -76,7 +77,10 @@ async function select(id) {
     render();
   } catch (e) {
     toast(e.message);
+    return;
   }
+  // L'aiutante parte da solo dopo la scelta del paragrafo.
+  if (V.canAsk) await runAsk(id, false);
 }
 
 async function refresh() {
@@ -126,6 +130,10 @@ function renderTop() {
   $("#progTxt").innerHTML = `<b>${t.approved}</b>/${t.total}`;
   $("#progFill").style.width = t.total ? `${(t.approved / t.total) * 100}%` : "0%";
   $("#railN").textContent = `${t.approved}/${t.total}`;
+
+  const b = $("#askBtn");
+  b.textContent = asking ? "Sto chiedendo…" : (V && V.text ? "Chiedi di nuovo" : "Chiedi all’aiutante");
+  b.disabled = asking || !V || V.handed || V.approved;
 }
 
 /* ------------------------------------------------------------ albero */
@@ -204,7 +212,9 @@ function renderCenter() {
 
   const ap = $("#apText");
   ap.innerHTML = V.text ? segsHtml(V) : "";
-  ap.dataset.ph = "Nessun testo. Clicca «Chiedi all’aiutante», oppure scrivi qui.";
+  ap.dataset.ph = asking
+    ? "L’aiutante sta scrivendo la prima versione…"
+    : "L’aiutante scrive quando apri il paragrafo. Puoi anche scrivere qui.";
   ap.setAttribute("contenteditable", V.handed || V.approved ? "false" : "true");
 
   $("#apNote").textContent = V.approved
@@ -236,7 +246,8 @@ function findSource(id) {
 function renderHelpers() {
   const rows = $("#rows");
   const pend = V.edits.filter(e => e.st === "pend");
-  const meta = !V.text ? { st: "", txt: "spento" }
+  const meta = asking ? { st: "busy", txt: "sta scrivendo…" }
+    : !V.text ? { st: "", txt: "attende" }
     : pend.length ? { st: "busy", txt: `${pend.length} ${pend.length === 1 ? "aperta" : "aperte"}` }
       : { st: "fatto", txt: "fatto" };
 
@@ -256,7 +267,9 @@ function renderHelpers() {
     d.innerHTML = `<p>Scrive la prima versione e propone modifiche da tre angoli: letterale, idiomatico, voce dell’autore.</p>`
       + (V.edits.length
         ? V.edits.map(item).join("")
-        : `<p>${V.text ? "Nessuna proposta aperta." : "Non ha ancora scritto: usa «Chiedi all’aiutante»."}</p>`);
+        : `<p>${asking ? "Sto scrivendo…"
+          : V.text ? "Nessuna proposta aperta. Usa «Chiedi di nuovo» per altre proposte."
+            : "Appena apri il paragrafo, scrive la prima versione."}</p>`);
     rows.appendChild(d);
   }
 
@@ -392,27 +405,30 @@ async function approvePara() {
   toast("Paragrafo approvato.");
 }
 
-async function ask() {
-  if (busy) return;
-  busy = true;
-  const b = $("#askBtn");
-  const old = b.textContent;
-  b.disabled = true;
-  b.textContent = "Sto chiedendo…";
+async function runAsk(id, force) {
+  if (asking) return;
+  const my = ++askSeq;
+  asking = true;
+  render();
   try {
-    const d = await api(`/api/paragraphs/${cur}/suggest`, {});
-    V = d.paragraph;
-    await refresh();
-    render();
-    toast(d.provider === "demo" ? "Proposte demo." : `Proposte da ${d.provider}.`);
+    const d = await api(`/api/paragraphs/${id}/suggest`, { force: force === true });
+    if (my !== askSeq || cur !== id) return;
+    if (!d.skipped) {
+      V = d.paragraph;
+      await refresh();
+      if (force) toast(d.provider === "demo" ? "Proposte demo." : `Proposte da ${d.provider}.`);
+    }
   } catch (e) {
-    toast(e.message);
+    if (my === askSeq) toast(e.message);
   } finally {
-    busy = false;
-    b.disabled = false;
-    b.textContent = old;
+    if (my === askSeq) {
+      asking = false;
+      if (V) render();
+    }
   }
 }
+
+const ask = () => runAsk(cur, true);
 
 /* ------------------------------------------------------------ pannello struttura */
 
@@ -679,6 +695,7 @@ $("#resetBtn").onclick = async () => {
   if (!d) return;
   render();
   toast("Paragrafo riportato all’inizio.");
+  if (V.canAsk) await runAsk(cur, false);
 };
 
 document.addEventListener("click", ev => {
