@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { structureOf, paragraphsOf, candidatesOf, splitText } from "./document.mjs";
+import { italianQuotes } from "./text.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DATA = path.join(ROOT, "data");
@@ -240,32 +241,51 @@ function clean(s) {
   let t = String(s ?? "").trim();
   for (let i = 0; i < 3; i++) {
     t = t.replace(/^(?:\.{2,}|…)+\s*/, "").replace(/\s*(?:\.{2,}|…)+$/, "")
-      .replace(/^[«»"'“”‘’\s]+/, "").replace(/[«»"'“”‘’\s]+$/, "");
+      .replace(/^["'“”‘’\s]+/, "").replace(/["'“”‘’\s]+$/, "");
   }
   return t.trim();
 }
 
 const KINDS = ["letterale", "idiomatico", "voce"];
 
+const stripOuter = s => String(s || "").trim().replace(/^«\s*/, "").replace(/\s*»$/, "").trim();
+
+/** Il modello a volte mette le virgolette attorno alla stringa. Cerco la stringa
+ *  nel testo, con e senza caporali, e torno quella che esiste davvero. */
+function resolveFrom(base, from) {
+  for (const c of [from, stripOuter(from)]) {
+    if (c && base.includes(c)) return { text: c, stripped: c !== from };
+  }
+  return null;
+}
+
 export function suggestionsMerged(id, out) {
   const e = entry(id);
-  const fresh = String(out.text || "").trim();
+  const fresh = italianQuotes(String(out.text || "").trim());
   if (fresh && !e.base.trim()) {
     e.base = fresh;
     e.manual = false;
   }
   e.edits = e.edits.filter(x => x.st !== "pend");
 
-  const list = (Array.isArray(out.edits) ? out.edits : [])
-    .map(x => (x ? {
-      from: clean(x.from),
-      to: clean(x.to),
-      why: String(x.why || "").slice(0, 240),
-      kind: KINDS.includes(x.kind) ? x.kind : "idiomatico"
-    } : null))
-    .filter(x => x && x.from && x.to && x.from !== x.to && e.base.includes(x.from))
-    .filter(x => !(doc.glossary || []).some(g => x.to.toLowerCase().includes(g.src.toLowerCase())))
-    .slice(0, 4);
+  const list = [];
+  for (const raw of (Array.isArray(out.edits) ? out.edits : [])) {
+    if (!raw || list.length >= 4) continue;
+    const from = clean(italianQuotes(raw.from));
+    if (!from) continue;
+    const hit = resolveFrom(e.base, from);
+    if (!hit) continue;
+    let to = clean(italianQuotes(raw.to));
+    if (hit.stripped) to = stripOuter(to);
+    if (!to || hit.text === to) continue;
+    if ((doc.glossary || []).some(g => to.toLowerCase().includes(g.src.toLowerCase()))) continue;
+    list.push({
+      from: hit.text,
+      to,
+      why: String(italianQuotes(raw.why) || "").slice(0, 240),
+      kind: KINDS.includes(raw.kind) ? raw.kind : "idiomatico"
+    });
+  }
 
   list.forEach((x, i) => e.edits.push({
     id: `ai-${Date.now().toString(36)}-${i}`,

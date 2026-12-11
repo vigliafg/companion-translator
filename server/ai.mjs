@@ -1,4 +1,5 @@
 import { demoFor } from "./store.mjs";
+import { italianQuotes, fixEdits } from "./text.mjs";
 
 const ws = s => String(s || "").trim();
 
@@ -42,6 +43,10 @@ Proponi al massimo 4 modifiche. Ognuna sostituisce una stringa ESATTA del testo 
 copiata lettera per lettera. Non inventare stringhe. Non mettere puntini di sospensione
 né virgolette attorno alle stringhe.
 
+Per le citazioni e le battute usa solo le virgolette caporali « e ». Non usare mai
+le virgolette dritte ("). Ogni citazione che apri la chiudi nello stesso paragrafo.
+La virgola e il punto e virgola vanno fuori dalla citazione: «Non lo so», disse.
+
 Rispondi con:
 {"text":"...","edits":[{"kind":"letterale","from":"...","to":"...","why":"una frase"}]}
 Se non serve nulla: {"text":"...","edits":[]}.
@@ -63,8 +68,8 @@ export async function runHelpers({ id, source, base, glossary = [] }) {
   }
   const out = await callJSON(helperPrompt(source, base, glossary), c);
   return {
-    text: ws(out.text),
-    edits: Array.isArray(out.edits) ? out.edits : [],
+    text: italianQuotes(ws(out.text)),
+    edits: fixEdits(out.edits),
     provider: c.model
   };
 }
