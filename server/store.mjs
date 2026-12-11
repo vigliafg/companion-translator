@@ -49,7 +49,7 @@ function reindex() {
 }
 
 function blank(id) {
-  return { id, base: "", edits: [], handed: false, approved: false, manual: false, askedFor: "" };
+  return { id, base: "", edits: [], handed: false, approved: false, manual: false, askedFor: "", sig: [], notes: [] };
 }
 
 function readState() {
@@ -123,6 +123,17 @@ export function render(e) {
   const src = [];
   for (const p of parts) for (let i = 0; i < p.t.length; i++) src.push(p.src || null);
 
+  // Firme: pezzi toccati a mano restano colorati anche dopo una correzione.
+  for (const s of (e.sig || [])) {
+    let from = 0;
+    for (;;) {
+      const i = text.indexOf(s, from);
+      if (i < 0) break;
+      for (let k = i; k < i + s.length; k++) if (!src[k]) src[k] = "ai";
+      from = i + s.length;
+    }
+  }
+
   const pend = new Array(text.length).fill(null);
   const live = [];
   for (const ed of e.edits.filter(x => x.st === "pend")) {
@@ -169,6 +180,7 @@ export function view(id, checksFor) {
     openEdits: live.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null })),
     handed: e.handed,
     canAsk: shouldAsk(id),
+    notes: (e.notes || []).map(n => ({ id: n.id, where: n.where, selection: n.selection, question: n.question, answer: n.answer, from: n.from, to: n.to, why: n.why, st: n.st, at: n.at })),
     approved: e.approved,
     checks: checksFor ? checksFor(e, p, text, open, doc.glossary || []) : [],
     words: text.trim() ? text.trim().split(/\s+/).length : 0
@@ -361,14 +373,70 @@ export function decide(id, editId, action) {
   return view(id);
 }
 
+/** Il testo mostrato diventa la base. Le scelte già accettate restano come
+ *  firma di colore, così una correzione a mano non cancella la traccia. */
+function absorb(e) {
+  const sig = render(e).segs.filter(s => s.src).map(s => s.t.trim()).filter(Boolean);
+  e.sig = [...new Set([...(e.sig || []), ...sig])];
+  e.edits = [];
+}
+
+/** Correzione a mano: vale anche su paragrafo consegnato o approvato. */
 export function setText(id, text) {
   const e = entry(id);
-  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
-  if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
+  absorb(e);
   e.base = String(text || "");
   e.manual = true;
-  e.edits = [];
   e.askedFor = "";
+  persist();
+  return view(id);
+}
+
+/* ------------------------------------------------------ domande e proposte */
+
+export function addNote(id, note) {
+  const e = entry(id);
+  e.notes = e.notes || [];
+  const n = {
+    id: `n-${Date.now().toString(36)}`,
+    at: new Date().toISOString(),
+    where: note.where === "source" ? "source" : "translation",
+    selection: String(note.selection || "").slice(0, 400),
+    question: String(note.question || "").slice(0, 400),
+    answer: String(note.answer || ""),
+    from: String(note.from || ""),
+    to: String(note.to || ""),
+    why: String(note.why || ""),
+    st: note.from ? "pend" : "info"
+  };
+  e.notes.push(n);
+  persist();
+  return { note: n, paragraph: view(id) };
+}
+
+/** Applica la proposta di una nota: cambia il testo solo su clic. */
+export function applyNote(id, noteId) {
+  const e = entry(id);
+  const n = (e.notes || []).find(x => x.id === noteId);
+  if (!n) throw httpError(404, "Nota non trovata.");
+  if (n.st !== "pend") throw httpError(409, "Nota già decisa.");
+  const text = render(e).text;
+  const i = text.indexOf(n.from);
+  if (i < 0) throw httpError(409, "La parte da cambiare non è più nel testo.");
+  absorb(e);
+  e.base = text.slice(0, i) + n.to + text.slice(i + n.from.length);
+  e.sig = [...new Set([...(e.sig || []), n.to.trim()])];
+  e.manual = true;
+  n.st = "app";
+  persist();
+  return view(id);
+}
+
+export function dismissNote(id, noteId) {
+  const e = entry(id);
+  const n = (e.notes || []).find(x => x.id === noteId);
+  if (!n) throw httpError(404, "Nota non trovata.");
+  n.st = "no";
   persist();
   return view(id);
 }

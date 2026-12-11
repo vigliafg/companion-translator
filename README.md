@@ -16,6 +16,11 @@ Nessun modello scrive nel testo senza un clic del traduttore.
   testo. «Chiedi di nuovo» forza una nuova chiamata.
 - Il clic su una parola sottolineata apre la proposta: accetti o rifiuti. Solo
   il clic del traduttore cambia il testo.
+- Il testo si corregge anche a mano, dopo la consegna e dopo l'approvazione: si
+  salva quando esci dalla casella.
+- Seleziona un pezzo di originale o di traduzione e chiedi: si apre la barra
+  «Chiedi su questa parte». La risposta resta salvata. Se c'è una proposta,
+  «Applica» la mette nel testo.
 - Colonna **Integrazione**: anteprima del testo che arriva all'editor, controlli
   che segnalano e non scrivono, e la sequenza di uscita:
   1. **Passa all'editor** (spento se resta una proposta aperta),

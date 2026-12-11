@@ -215,12 +215,12 @@ function renderCenter() {
   ap.dataset.ph = asking
     ? "L’aiutante sta scrivendo la prima versione…"
     : "L’aiutante scrive quando apri il paragrafo. Puoi anche scrivere qui.";
-  ap.setAttribute("contenteditable", V.handed || V.approved ? "false" : "true");
+  ap.setAttribute("contenteditable", "true");
 
   $("#apNote").textContent = V.approved
-    ? "Approvato. I colori restano come firma."
+    ? "Approvato. Puoi correggere a mano: salvo quando esci dalla casella."
     : V.handed
-      ? "È nell’editor: l’approvazione è a destra."
+      ? "È nell’editor. Puoi correggere anche qui: salvo quando esci dalla casella."
       : "Scrivi qui: salvo quando esci dalla casella.";
 
   let n = 0;
@@ -269,7 +269,8 @@ function renderHelpers() {
         ? V.edits.map(item).join("")
         : `<p>${asking ? "Sto scrivendo…"
           : V.text ? "Nessuna proposta aperta. Usa «Chiedi di nuovo» per altre proposte."
-            : "Appena apri il paragrafo, scrive la prima versione."}</p>`);
+            : "Appena apri il paragrafo, scrive la prima versione."}</p>`)
+      + notesHtml();
     rows.appendChild(d);
   }
 
@@ -292,12 +293,39 @@ function item(e) {
   </div>`;
 }
 
+const NST = { pend: "proposta", info: "risposta", app: "applicata", no: "ignorata" };
+
+function notesHtml() {
+  const list = (V.notes || []).filter(n => n.answer);
+  if (!list.length) return "";
+  return `<div class="nlist"><div class="sh-lbl">Domande sul testo</div>`
+    + list.slice().reverse().slice(0, 6).map(n => `<div class="nitem">
+      <div class="nq"><b>«${esc(n.selection)}»</b> ${esc(n.question || "")}</div>
+      <div class="na">${esc(n.answer)}</div>
+      ${n.from ? `<div class="npp"><div class="pt">${esc(n.from)} → <b>${esc(n.to)}</b></div>
+        ${n.st === "pend" ? `<button class="btn small okb" data-note-acc="${n.id}">✓ Applica</button>
+          <button class="btn small" data-note-rej="${n.id}">✕ Ignora</button>`
+          : `<span class="nst">${NST[n.st] || n.st}</span>`}</div>` : ""}
+    </div>`).join("") + `</div>`;
+}
+
 $("#rows").addEventListener("click", ev => {
   const a = ev.target.closest("[data-acc]");
   const r = ev.target.closest("[data-rej]");
+  const na = ev.target.closest("[data-note-acc]");
+  const nr = ev.target.closest("[data-note-rej]");
   if (a) decideEdit(a.dataset.acc, "accept");
   if (r) decideEdit(r.dataset.rej, "reject");
+  if (na) noteAct(na.dataset.noteAcc, "apply");
+  if (nr) noteAct(nr.dataset.noteRej, "dismiss");
 });
+
+async function noteAct(noteId, move) {
+  const d = await act(`/api/paragraphs/${cur}/note`, { noteId, action: move });
+  if (!d) return;
+  render();
+  toast(move === "apply" ? "Proposta applicata." : "Proposta ignorata.");
+}
 
 /* ------------------------------------------------------------ integrazione */
 
@@ -668,7 +696,6 @@ $("#apText").addEventListener("click", ev => {
 });
 
 $("#apText").addEventListener("input", () => {
-  if (V.handed || V.approved) return;
   $("#apText").classList.add("saving");
   clearTimeout(dcTimer);
   dcTimer = setTimeout(saveText, 700);
@@ -685,8 +712,94 @@ async function saveText() {
 
 $("#apText").addEventListener("blur", async () => {
   clearTimeout(dcTimer);
-  if (!V.handed && !V.approved) await saveText();
+  await saveText();
   renderCenter();
+});
+
+/* ------------------------------------------------ chiedi su una parte */
+
+let selv = null;
+
+function selectionHere() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return null;
+  const text = sel.toString().replace(/\s+/g, " ").trim();
+  if (text.length < 3) return null;
+  const node = sel.anchorNode;
+  const inSrc = $("#srcText").contains(node);
+  const inAp = $("#apText").contains(node);
+  if (!inSrc && !inAp) return null;
+  return { text: text.slice(0, 400), where: inSrc ? "source" : "translation" };
+}
+
+function openSelBar(s) {
+  selv = s;
+  $("#sbSel").textContent = `«${s.text}»`;
+  $("#sbWhere").textContent = s.where === "source" ? "originale" : "traduzione";
+  $("#sbOut").hidden = true;
+  $("#sbOut").innerHTML = "";
+  $("#selBar").hidden = false;
+}
+
+function closeSelBar() {
+  $("#selBar").hidden = true;
+  selv = null;
+}
+
+function showAnswer(n) {
+  const o = $("#sbOut");
+  o.hidden = false;
+  o.innerHTML = `<div class="na2">${esc(n.answer)}</div>`
+    + (n.from ? `<div class="np"><div class="pt">${esc(n.from)} → <b>${esc(n.to)}</b></div>
+      <div class="pw2">${esc(n.why || "")}</div>
+      ${n.st === "pend"
+        ? `<div class="pr"><button class="btn small okb" data-sbar-acc="${n.id}">✓ Applica</button>
+          <button class="btn small" data-sbar-rej="${n.id}">✕ Ignora</button></div>`
+        : `<span class="nst">${NST[n.st] || n.st}</span>`}</div>` : "");
+  o.querySelectorAll("[data-sbar-acc]").forEach(b => b.onclick = async () => {
+    await noteAct(b.dataset.sbarAcc, "apply");
+    closeSelBar();
+  });
+  o.querySelectorAll("[data-sbar-rej]").forEach(b => b.onclick = async () => {
+    await noteAct(b.dataset.sbarRej, "dismiss");
+    closeSelBar();
+  });
+}
+
+async function askSelection() {
+  if (!selv) return;
+  const b = $("#sbGo");
+  b.disabled = true;
+  b.textContent = "Sto chiedendo…";
+  try {
+    const d = await api(`/api/paragraphs/${cur}/ask`, {
+      selection: selv.text,
+      question: $("#sbQ").value.trim(),
+      where: selv.where
+    });
+    V = d.paragraph;
+    await refresh();
+    render();
+    showAnswer(d.note);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    b.disabled = false;
+    b.textContent = "Chiedi all’aiutante";
+  }
+}
+
+$("#sbGo").onclick = askSelection;
+$("#sbClose").onclick = closeSelBar;
+document.addEventListener("mouseup", () => {
+  const s = selectionHere();
+  if (s) openSelBar(s);
+});
+document.addEventListener("touchend", () => {
+  setTimeout(() => {
+    const s = selectionHere();
+    if (s) openSelBar(s);
+  }, 30);
 });
 
 $("#resetBtn").onclick = async () => {
@@ -706,7 +819,7 @@ document.addEventListener("click", ev => {
 });
 
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape") { closePop(); closeSheet(); }
+  if (ev.key === "Escape") { closePop(); closeSheet(); closeSelBar(); }
 });
 
 boot();

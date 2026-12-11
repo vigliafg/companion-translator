@@ -7,7 +7,7 @@ loadEnv();
 
 import * as store from "./store.mjs";
 import { checksFor } from "./checks.mjs";
-import { runHelpers, analyzeStructure, providerName } from "./ai.mjs";
+import { runHelpers, analyzeStructure, askAbout, providerName } from "./ai.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -152,6 +152,32 @@ async function api(req, res, parts) {
   if (action === "text" && method === "POST") {
     const { text } = await body(req);
     store.setText(id, text);
+    return send(res, 200, { paragraph: view(id) });
+  }
+
+  if (action === "ask" && method === "POST") {
+    const { selection, question, where } = await body(req);
+    const sel = String(selection || "").trim();
+    if (sel.length < 2) return send(res, 400, { error: "Prima seleziona una parte di testo." });
+    const p = store.projectInfo().blocks.find(x => x.id === id);
+    const v = view(id);
+    const out = await askAbout({
+      source: p ? p.source : "",
+      base: v.text,
+      selection: sel.slice(0, 400),
+      question: String(question || "").trim().slice(0, 400),
+      where: where === "source" ? "source" : "translation",
+      glossary: store.projectInfo().glossary || []
+    });
+    const saved = store.addNote(id, { ...out, selection: sel, question: String(question || "").trim(), where });
+    return send(res, 200, { ...saved, provider: out.provider });
+  }
+
+  if (action === "note" && method === "POST") {
+    const { noteId, action: move } = await body(req);
+    if (move === "apply") store.applyNote(id, noteId);
+    else if (move === "dismiss") store.dismissNote(id, noteId);
+    else return send(res, 400, { error: "Azione non valida." });
     return send(res, 200, { paragraph: view(id) });
   }
 

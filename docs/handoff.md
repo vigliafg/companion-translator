@@ -24,6 +24,16 @@ Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
   I titoli con stile Word diventano titoli; gli altri blocchi restano testo e
   l'analisi IA cerca i titoli non formattati. Limite 25 MB. Niente `.doc`
   vecchio, niente `.odt`.
+- **Correzione a mano su tutto.** Puoi scrivere nel paragrafo anche dopo la
+  consegna e l'approvazione: il testo si salva quando esci dalla casella e lo
+  stato non cambia. Le parti già toccate restano colorate (`e.sig`) finché il
+  testo c'è.
+- **Domande su una parte.** Selezioni un pezzo di originale o di traduzione:
+  si apre la barra «Chiedi su questa parte». La domanda è facoltativa. Il
+  server chiama `askAbout` in `server/ai.mjs` (una chiamata, max 4 frasi) e
+  salva la risposta in `e.notes`. Se c'è una proposta di sostituzione, la
+  applichi con «Applica»: il testo cambia solo su quel clic. Storia delle
+  domande: riga dell'aiutante, ultime 6.
 - **Il flusso, adesso.** Scegli il paragrafo → l'aiutante parte da solo
   (prima versione se è vuoto, altrimenti modifiche) → clicchi le proposte e
   decidi → «Passa all'editor» → «Approva il paragrafo».

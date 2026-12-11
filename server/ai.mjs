@@ -80,6 +80,56 @@ export async function runHelpers({ id, source, base, glossary = [] }) {
   };
 }
 
+/* ------------------------------------------------------ domande su una parte */
+
+const askPrompt = ({ source, base, selection, question, where, glossary = [] }) => `Sei l’aiutante di un traduttore umano italiano. Lavori su un paragrafo di narrativa.
+Il traduttore ha selezionato una parte di testo e ti fa una domanda.
+
+Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
+La parte italiana del glossario va usata sempre; la parte inglese non compare mai nell’italiano.
+
+PARTE SELEZIONATA (${where === "source" ? "originale inglese" : "traduzione italiana"}):
+«${selection}»
+
+DOMANDA DEL TRADUTTORE:
+${question || "Questa parte si può rendere meglio in italiano?"}
+
+Rispondi in italiano, chiaro e breve: massimo 4 frasi. Non riscrivere tutto il paragrafo.
+Se la parte selezionata è nella traduzione e si può migliorare, aggiungi una proposta di
+sostituzione: la stringa esatta da cambiare e la nuova versione, con una frase di motivo.
+Se non serve cambiare testo, "proposta": null.
+La proposta deve essere coerente con la risposta: se dici che la parte va bene, non proporre
+una sostituzione. Una proposta sola per risposta.
+Usa solo le virgolette caporali « e »; mai le virgolette dritte.
+
+Rispondi con:
+{"answer":"...","proposta":{"from":"...","to":"...","why":"..."}}
+
+TESTO ITALIANO ATTUALE:
+${base || "(vuoto)"}
+
+TESTO INGLESE:
+${source}`;
+
+export async function askAbout({ source, base, selection, question, where, glossary }) {
+  const c = cfg();
+  if (c.mode === "stub" || !c.key) {
+    return { answer: "Modalità demo: la risposta del modello non è attiva.", from: "", to: "", why: "", provider: "demo" };
+  }
+  const out = await callJSON(askPrompt({ source, base, selection, question, where, glossary }), c);
+  const p = out.proposta && typeof out.proposta === "object" ? out.proposta : null;
+  let from = p ? italianQuotes(ws(p.from)) : "";
+  let to = p ? italianQuotes(ws(p.to)) : "";
+  if (!from || !to || from === to || !base.includes(from)) { from = ""; to = ""; }
+  return {
+    answer: italianQuotes(ws(out.answer)) || "Il modello non ha risposto.",
+    from,
+    to,
+    why: from ? ws(p.why).slice(0, 240) : "",
+    provider: c.model
+  };
+}
+
 /* ------------------------------------------------------ struttura del libro */
 
 const outlinePrompt = candidates => `Sei un analista di struttura editoriale. Ti do i blocchi candidati di un libro, in ordine di lettura.
