@@ -26,13 +26,14 @@
       <span class="txt" id="progTxt">0/0</span>
     </div>
     <span class="prov" id="prov">—</span>
-    <button class="btn primary" id="askBtn">Chiedi agli aiutanti</button>
+    <button class="btn" id="structBtn">Struttura</button>
+    <button class="btn primary" id="askBtn">Chiedi all’aiutante</button>
   </header>
 
   <main class="workspace">
     <aside class="rail">
-      <div class="rail-head"><span class="lbl">Paragrafi</span><span class="n" id="railN">0</span></div>
-      <div class="rail-list" id="railList"></div>
+      <div class="rail-head"><span class="lbl">Struttura</span><span class="n" id="railN">0/0</span></div>
+      <div class="rail-list tree" id="tree"></div>
     </aside>
 
     <section class="center">
@@ -40,7 +41,7 @@
         <div class="panel-head">
           <span class="lbl">Originale</span>
           <span class="meta" id="srcMeta">—</span>
-          <span class="meta push">sola lettura</span>
+          <span class="meta push" id="srcWhere"></span>
         </div>
         <div class="panel-body"><div class="src-text" id="srcText"></div></div>
       </div>
@@ -60,7 +61,7 @@
     </section>
 
     <aside class="aiuto">
-      <div class="aiuto-head"><span class="lbl">Chi aiuta</span><span class="meta">1 per volta</span></div>
+      <div class="aiuto-head"><span class="lbl">Chi aiuta</span><span class="meta">1 aiutante</span></div>
       <div class="rows" id="rows"></div>
       <div class="credits" id="credits"></div>
     </aside>
@@ -71,6 +72,17 @@
       <div class="integ-foot" id="integFoot"></div>
     </aside>
   </main>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="Struttura del documento">
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <b>Struttura del documento</b>
+      <span class="meta" id="shMeta"></span>
+      <button class="px" id="shClose" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="sheet-body" id="shBody"></div>
+  </div>
 </div>
 
 <div class="pop" id="pop" role="dialog" aria-label="Proposte"></div>

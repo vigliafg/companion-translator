@@ -3,6 +3,31 @@
 Data: 10 dicembre 2026. Versione: 0.1.0.
 Ultimo commit: `bd6c765` su `main` di `vigliafg/companion-translator`.
 
+## 0. Ultima modifica: un aiutante solo e la struttura
+
+Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
+
+- **Un aiutante solo.** Al posto di Voce, Terminologo, Lettore e Scrittore c'è
+  l'**Aiutante**. Una chiamata: scrive la prima versione se il paragrafo è
+  vuoto, poi propone fino a 4 modifiche etichettate `letterale`,
+  `idiomatico` o `voce`. Un solo colore, un solo badge.
+- **Il glossario non è più un aiutante.** Resta una regola nel prompt e un
+  controllo che segnala.
+- **La riscrittura del paragrafo intero non c'è più** (il vecchio Scrittore).
+- **Nuova sezione Struttura.** La colonna di sinistra è un albero
+  capitoli → sottocapitoli → paragrafi con i contatori per ramo. Il pulsante
+  Struttura apre il pannello di importazione: incolli il testo, il codice lo
+  spezza in blocchi e segna i candidati titolo, l'IA dice quali sono titoli e
+  di che livello. Il testo non viene mai riscritto.
+- **Id stabili.** L'id di un paragrafo è l'id del suo blocco. Se più avanti
+  aggiungi un titolo, il lavoro già fatto resta attaccato al suo paragrafo.
+- Testo di esempio: Alice divisa in 4 capitoli e 6 sottocapitoli, 8 paragrafi.
+  I paragrafi 3, 4 e 5 hanno dati demo per `AI_PROVIDER=stub`.
+
+Prova fatta: analisi di un testo di 6 blocchi con 3 titoli veri. L'IA ha
+riconosciuto tutti e tre in 1,6 secondi. Generazione dell'aiutante su due
+paragrafi: 1,8 e 2,7 secondi, 2 proposte ciascuno.
+
 ## 1. Dove siamo
 
 L'app funziona con un modello vero (OpenRouter, `openai/gpt-4o-mini`). Il

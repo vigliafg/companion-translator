@@ -19,52 +19,92 @@ export function providerName() {
 
 const SYS = "Sei un aiutante di traduzione editoriale italiano. Rispondi solo con JSON valido, nessun testo fuori dal JSON.";
 
-const vocePrompt = source => `Traduci in italiano questo paragrafo di narrativa.
-Mantieni la voce dell’autore, il ritmo e le battute di dialogo.
-Rispondi con {"text":"traduzione"}.
+/* ------------------------------------------------------ l'aiutante unico */
 
-TESTO INGLESE:
-${source}`;
+const helperPrompt = (source, base, glossary) => `Sei l’aiutante di un traduttore umano italiano. Lavori su un paragrafo di narrativa.
 
-const termPrompt = (source, base, glossary) => `Sei il Terminologo. Lavori sul testo italiano già scritto.
+Guarda il paragrafo da tre angoli e scegli quello giusto per ogni modifica:
+- "letterale": fedeltà all’inglese, niente aggiunte, niente tagli;
+- "idiomatico": italiano naturale, ordine di parole e modi di dire comuni;
+- "voce": ritmo, tono e battute dell’autore.
+
 Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
-Il testo italiano usa solo la parte italiana del glossario. La parte inglese non deve mai comparire.
-Se un termine è già corretto, non proporre nulla.
+Usa sempre la parte italiana del glossario. La parte inglese non deve mai comparire nel testo italiano.
+Se il termine italiano cambia genere, numero o articolo, includi nella stringa anche la parola vicina:
+«il March Hare» -> «la Lepre Marzolina», non «il Lepre Marzolina».
 
-Proponi al massimo 3 modifiche che allineano i termini del glossario.
-Ogni modifica sostituisce una stringa ESATTA del testo italiano, copiata lettera per lettera.
-Se il termine italiano cambia genere, numero o articolo, includi nella stringa anche l’articolo
-o la parola vicina: «il March Hare» -> «la Lepre Marzolina», non «il Lepre Marzolina».
-Non inventare stringhe. Non mettere puntini di sospensione né virgolette attorno alle stringhe.
-Rispondi con {"edits":[{"from":"...","to":"...","why":"..."}]}. Se non serve nulla: {"edits":[]}.
+Se il testo italiano è vuoto, scrivi la prima versione completa in "text" e poi rileggila:
+le modifiche vanno proposte su quella versione, non su un’altra.
+Se il testo italiano c’è già, non riscriverlo: {"text":""} e proponi le modifiche su quel testo.
+Proponi sempre almeno una modifica se c’è qualcosa da migliorare: è il lavoro per cui sei qui.
 
-TESTO ITALIANO:
-${base}
+Proponi al massimo 4 modifiche. Ognuna sostituisce una stringa ESATTA del testo italiano,
+copiata lettera per lettera. Non inventare stringhe. Non mettere puntini di sospensione
+né virgolette attorno alle stringhe.
 
-TESTO INGLESE (solo per contesto):
-${source}`;
-
-const lettPrompt = (source, base) => `Sei il Lettore. Lavori sul testo italiano già scritto.
-Proponi al massimo 2 modifiche per rendere più chiare le frasi difficili. Non cambiare il senso.
-Ogni modifica sostituisce una stringa ESATTA del testo italiano, copiata lettera per lettera.
-Non inventare stringhe. Non mettere puntini di sospensione né virgolette attorno alle stringhe.
-Rispondi con {"edits":[{"from":"...","to":"...","why":"..."}]}. Se non serve nulla: {"edits":[]}.
-
-TESTO ITALIANO:
-${base}
-
-TESTO INGLESE (solo per contesto):
-${source}`;
-
-const scrittPrompt = (source, base, method) => `Sei lo Scrittore. Riscrivi il paragrafo intero in italiano con metodo ${method}.
-Non spiegare. Restituisci il paragrafo completo.
-Rispondi con {"text":"paragrafo riscritto","why":"una frase sul metodo"}.
+Rispondi con:
+{"text":"...","edits":[{"kind":"letterale","from":"...","to":"...","why":"una frase"}]}
+Se non serve nulla: {"text":"...","edits":[]}.
 
 TESTO ITALIANO DI PARTENZA:
-${base || "(vuoto: traduci dal testo inglese)"}
+${base || "(vuoto)"}
 
 TESTO INGLESE:
 ${source}`;
+
+export async function runHelpers({ id, source, base, glossary = [] }) {
+  const c = cfg();
+  if (c.mode === "stub" || !c.key) {
+    const d = demoFor(id);
+    if (!d) {
+      throw Object.assign(new Error("Demo disponibile solo per i paragrafi 3, 4, 5. Aggiungi OPENAI_API_KEY in .env per gli altri."), { status: 400 });
+    }
+    return { text: base ? "" : d.text, edits: d.edits || [], provider: "demo" };
+  }
+  const out = await callJSON(helperPrompt(source, base, glossary), c);
+  return {
+    text: ws(out.text),
+    edits: Array.isArray(out.edits) ? out.edits : [],
+    provider: c.model
+  };
+}
+
+/* ------------------------------------------------------ struttura del libro */
+
+const outlinePrompt = candidates => `Sei un analista di struttura editoriale. Ti do i blocchi candidati di un libro, in ordine di lettura.
+
+Scegli quali sono titoli e di che livello:
+- 1: capitolo, parte, libro;
+- 2: sottocapitolo o sezione;
+- 3: sottosezione.
+
+Non sono titoli: battute di dialogo, numeri di pagina, righe di indice, righe ripetute a ogni pagina.
+Se un blocco non è un titolo, non scriverlo nella risposta.
+
+Rispondi con {"headings":[{"id":12,"level":1}]}. Se nessuno è un titolo: {"headings":[]}.
+
+BLOCCHI CANDIDATI (JSON):
+${JSON.stringify(candidates.map(x => ({ id: x.id, text: x.text, before: x.before, after: x.after })))}`;
+
+export async function analyzeStructure(candidates) {
+  const c = cfg();
+  if (!candidates.length) return { headings: [], provider: providerName() };
+
+  if (c.mode === "stub" || !c.key) {
+    const headings = candidates
+      .filter(x => x.strong)
+      .map(x => ({ id: x.id, level: /^(?:capitolo|parte|libro|chapter|part|book)\b/i.test(x.text) ? 1 : 2 }));
+    return { headings, provider: "demo" };
+  }
+
+  const out = await callJSON(outlinePrompt(candidates), c);
+  const headings = (Array.isArray(out.headings) ? out.headings : [])
+    .map(h => ({ id: Number(h.id), level: Math.min(3, Math.max(1, Number(h.level) || 1)) }))
+    .filter(h => candidates.some(x => x.id === h.id));
+  return { headings, provider: c.model };
+}
+
+/* ------------------------------------------------------ chiamata al modello */
 
 async function callJSON(user, c) {
   const res = await fetch(`${c.base}/chat/completions`, {
@@ -75,7 +115,7 @@ async function callJSON(user, c) {
     },
     body: JSON.stringify({
       model: c.model,
-      temperature: 0.4,
+      temperature: 0.3,
       messages: [{ role: "system", content: SYS }, { role: "user", content: user }]
     }),
     signal: AbortSignal.timeout(90_000)
@@ -95,42 +135,4 @@ function parseJSON(raw) {
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
   if (a < 0 || b < a) throw new Error("Risposta del modello senza JSON.");
   return JSON.parse(t.slice(a, b + 1));
-}
-
-function demo(id) {
-  const d = demoFor(id);
-  if (!d) {
-    throw Object.assign(new Error("Demo disponibile solo per i paragrafi 3, 4, 5. Aggiungi OPENAI_API_KEY in .env per gli altri."), { status: 400 });
-  }
-  return {
-    voce: d.voce,
-    term: d.term || [],
-    lett: d.lett || [],
-    scritt: d.scritt || null
-  };
-}
-
-export async function runHelpers({ id, source, base, glossary, method = "idiomatico" }) {
-  const c = cfg();
-  if (c.mode === "stub" || !c.key) return { ...demo(id), provider: "demo" };
-
-  const voce = base
-    ? { text: base }
-    : await callJSON(vocePrompt(source), c).then(r => ({ text: ws(r.text) }));
-  const text = ws(voce.text);
-  if (!text) throw new Error("La Voce dell’autore non ha restituito testo.");
-
-  const [term, lett, scritt] = await Promise.all([
-    callJSON(termPrompt(source, text, glossary), c).catch(() => ({ edits: [] })),
-    callJSON(lettPrompt(source, text), c).catch(() => ({ edits: [] })),
-    callJSON(scrittPrompt(source, text, method), c).catch(() => null)
-  ]);
-
-  return {
-    voce: text,
-    term: Array.isArray(term.edits) ? term.edits : [],
-    lett: Array.isArray(lett.edits) ? lett.edits : [],
-    scritt: scritt && ws(scritt.text) ? { text: ws(scritt.text), why: ws(scritt.why) } : null,
-    provider: c.model
-  };
 }

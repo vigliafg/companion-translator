@@ -7,7 +7,7 @@ loadEnv();
 
 import * as store from "./store.mjs";
 import { checksFor } from "./checks.mjs";
-import { runHelpers, providerName } from "./ai.mjs";
+import { runHelpers, analyzeStructure, providerName } from "./ai.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -70,6 +70,28 @@ async function api(req, res, parts) {
     });
   }
 
+  if (parts[1] === "document") {
+    const what = parts[2];
+    if (!what && method === "GET") return send(res, 200, store.documentInfo());
+    if (what === "import" && method === "POST") {
+      const { name, text } = await body(req);
+      return send(res, 200, store.importDocument({ name, text }));
+    }
+    if (what === "analyze" && method === "POST") {
+      const info = store.documentInfo();
+      const out = await analyzeStructure(info.document.candidates);
+      const next = store.applyHeadings(out.headings);
+      return send(res, 200, { ...next, found: out.headings.length, provider: out.provider });
+    }
+    if (what === "block" && method === "POST") {
+      return send(res, 200, store.setBlock(await body(req)));
+    }
+    if (what === "sample" && method === "POST") {
+      return send(res, 200, { ...store.loadSample(), project: { ...store.summary(), provider: providerName(), progress: store.progress() } });
+    }
+    return send(res, 404, { error: "Percorso non trovato." });
+  }
+
   const id = Number(parts[2]);
   if (!Number.isInteger(id)) return send(res, 404, { error: "Percorso non trovato." });
   const action = parts[3];
@@ -77,14 +99,13 @@ async function api(req, res, parts) {
   if (!action && method === "GET") return send(res, 200, { paragraph: view(id) });
 
   if (action === "suggest" && method === "POST") {
-    const p = store.projectInfo().paragraphs.find(x => x.id === id);
+    const p = store.projectInfo().blocks.find(x => x.id === id);
     const e = store.entry(id);
     const out = await runHelpers({
       id,
       source: p.source,
       base: e.base,
-      glossary: store.projectInfo().glossary,
-      method: (await body(req)).method || "idiomatico"
+      glossary: store.projectInfo().glossary || []
     });
     store.suggestionsMerged(id, out);
     return send(res, 200, { paragraph: view(id), provider: out.provider });
@@ -93,12 +114,6 @@ async function api(req, res, parts) {
   if (action === "edits" && method === "POST") {
     const { action: act } = await body(req);
     store.decide(id, parts[4], act);
-    return send(res, 200, { paragraph: view(id) });
-  }
-
-  if (action === "writer" && method === "POST") {
-    const { action: act } = await body(req);
-    store.decideWriter(id, act);
     return send(res, 200, { paragraph: view(id) });
   }
 

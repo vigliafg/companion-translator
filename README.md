@@ -7,10 +7,11 @@ Nessun modello scrive nel testo senza un clic del traduttore.
 
 ## Cosa c'è dentro
 
-- Quattro aiutanti con colori diversi nel testo: **Voce dell'autore** (viola),
-  **Terminologo** (verde), **Lettore** (blu), **Scrittore** (terracotta).
-- Una parola con due aiutanti ha un badge con il numero. Il clic apre le icone:
-  accetti o rifiuti ogni proposta. Accettarne una rende «superato» l'altra.
+- **Un aiutante solo**, colore viola. Scrive la prima versione italiana e
+  propone fino a 4 modifiche, ognuna con il suo angolo: `letterale`,
+  `idiomatico`, `voce` dell'autore.
+- Il clic su una parola sottolineata apre la proposta: accetti o rifiuti. Solo
+  il clic del traduttore cambia il testo.
 - Colonna **Integrazione**: anteprima del testo che arriva all'editor, controlli
   che segnalano e non scrivono, e la sequenza di uscita:
   1. **Passa all'editor** (spento se resta una proposta aperta),
@@ -54,36 +55,55 @@ I paragrafi 3, 4 e 5 hanno proposte demo pronte. Gli altri chiedono la chiave.
 
 ## Come si lavora
 
-1. Scegli un paragrafo a sinistra.
-2. «Chiedi agli aiutanti»: la Voce scrive la prima stesura, poi Terminologo,
-   Lettore e Scrittore propongono.
-3. Clic su una parola colorata: accetti o rifiuti ogni proposta.
-4. Controlla l'anteprima e i controlli a destra.
-5. «Passa all'editor», poi «Approva il paragrafo».
-6. Puoi anche scrivere a mano nel testo: la modifica salva da sola e chiude le
+1. La colonna di sinistra mostra l'albero: capitoli, sottocapitoli, paragrafi,
+   con i contatori `fatti/totali` su ogni ramo.
+2. Scegli un paragrafo.
+3. «Chiedi all'aiutante»: arriva la prima versione e arrivano le proposte.
+4. Clic su una parola sottolineata: accetti o rifiuti ogni proposta.
+5. Controlla l'anteprima e i controlli a destra.
+6. «Passa all'editor», poi «Approva il paragrafo».
+7. Puoi anche scrivere a mano nel testo: la modifica salva da sola e chiude le
    proposte aperte di quel paragrafo.
+
+## Struttura del documento
+
+Il pulsante **Struttura** apre il pannello per importare un testo nuovo.
+Il codice spezza il testo in blocchi (una riga vuota separa un blocco dal
+seguente) e segna i blocchi che possono essere un titolo. L'IA sceglie solo
+quali sono titoli e di che livello: il testo non viene mai riscritto.
+Poi correggi a mano: livello, blocco di testo, esclusione di indici e note.
+
+Funziona con testo incollato o file `.txt` e `.md`. Il `.docx` diretto non è
+ancora letto.
 
 ## Struttura
 
 ```
-server/index.mjs   server HTTP e API
-server/store.mjs   stato, testo, conflitti, consegna e approvazione
-server/ai.mjs      prompt e chiamate al modello
-server/checks.mjs  controlli di integrazione
-web/               interfaccia a quattro colonne
-data/project.json  testo di partenza, glossario, dati demo
-data/state.json    stato di lavoro (non versionato)
-mockup/            mockup HTML della prima fase
-docs/piano.md      piano tecnico e prossimi passi
+server/index.mjs    server HTTP e API
+server/store.mjs    stato, testo, conflitti, consegna e approvazione
+server/document.mjs blocchi, candidati titolo, albero dei capitoli
+server/ai.mjs       prompt e chiamate al modello
+server/checks.mjs   controlli di integrazione
+web/                interfaccia a quattro colonne
+web/app.js          albero, aiutante, pannello Struttura
+data/project.json   testo di partenza, glossario, dati demo
+data/document.json  documento importato (non versionato)
+data/state.json     stato di lavoro (non versionato)
+mockup/             mockup HTML della prima fase
+docs/piano.md       piano tecnico e prossimi passi
 ```
 
 ## API
 
 `GET /api/project`, `GET /api/paragraphs/:id`,
 `POST /api/paragraphs/:id/suggest`, `POST /api/paragraphs/:id/edits/:editId`,
-`POST /api/paragraphs/:id/writer`, `POST /api/paragraphs/:id/text`,
-`POST /api/paragraphs/:id/handoff`, `POST /api/paragraphs/:id/approve`,
-`POST /api/paragraphs/:id/reopen`, `POST /api/paragraphs/:id/reset`.
+`POST /api/paragraphs/:id/text`, `POST /api/paragraphs/:id/handoff`,
+`POST /api/paragraphs/:id/approve`, `POST /api/paragraphs/:id/reopen`,
+`POST /api/paragraphs/:id/reset`.
+
+Documento e struttura: `GET /api/document`, `POST /api/document/import`,
+`POST /api/document/analyze`, `POST /api/document/block`,
+`POST /api/document/sample`.
 
 ## Stato del progetto
 

@@ -4,6 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const STATUS = { empty: "Vuoto", draft: "Bozza", ready: "Pronto", handed: "Consegnato", approved: "Approvato" };
 const PILL = { empty: "todo", draft: "draft", ready: "ready", handed: "handed", approved: "approved" };
+const KIND = { letterale: "letterale", idiomatico: "idiomatico", voce: "voce" };
 
 let P = null;
 let V = null;
@@ -11,6 +12,7 @@ let cur = 1;
 let openRow = null;
 let busy = false;
 let dcTimer = 0;
+const closed = new Set();
 
 async function api(path, body) {
   const opts = body === undefined
@@ -32,12 +34,27 @@ function toast(msg) {
 
 /* ------------------------------------------------------------ avvio */
 
+function firstParagraph(chapters) {
+  for (const c of chapters || []) {
+    if (c.paragraphs.length) return c.paragraphs[0].id;
+    for (const s of c.subs) if (s.paragraphs.length) return s.paragraphs[0].id;
+  }
+  return null;
+}
+
 async function boot() {
   try {
     P = await api("/api/project");
-    cur = P.paragraphs[0]?.id ?? 1;
+    const id = firstParagraph(P.chapters);
+    if (id === null) {
+      renderTop();
+      renderTree();
+      toast("Nessun paragrafo. Apri «Struttura» e importa un testo.");
+      return;
+    }
+    cur = id;
     renderTop();
-    renderRail();
+    renderTree();
     await select(cur);
   } catch (e) {
     toast(e.message);
@@ -57,22 +74,21 @@ async function select(id) {
   }
 }
 
-function apply(v) {
-  V = v;
-  const it = P.paragraphs.find(p => p.id === v.id);
-  if (it) {
-    it.status = v.status;
-    it.draft = v.text;
-    it.handed = v.handed;
-    it.approved = v.approved;
-    it.open = v.open;
+async function refresh() {
+  try {
+    P = await api("/api/project");
+    renderTop();
+    renderTree();
+  } catch (e) {
+    toast(e.message);
   }
 }
 
 async function act(path, body = {}) {
   try {
     const d = await api(path, body);
-    if (d.paragraph) apply(d.paragraph);
+    if (d.paragraph) V = d.paragraph;
+    await refresh();
     return d;
   } catch (e) {
     toast(e.message);
@@ -80,11 +96,18 @@ async function act(path, body = {}) {
   }
 }
 
-/* ------------------------------------------------------------ vista */
+/* ------------------------------------------------------------ testata */
+
+function totals() {
+  let approved = 0, total = 0;
+  (P.chapters || []).forEach(c => { approved += c.approved; total += c.total; });
+  return { approved, total };
+}
 
 function render() {
+  if (!V) return;
   renderTop();
-  renderRail();
+  renderTree();
   renderCenter();
   renderHelpers();
   renderInteg();
@@ -93,43 +116,68 @@ function render() {
 function renderTop() {
   $("#docTitle").textContent = P.title;
   $("#langs").innerHTML = `<b>${esc(P.from)}</b> → <b>${esc(P.to)}</b>`;
-  $("#prov").textContent = P.provider === "stub" ? "demo" : P.provider;
-  updateProgress();
+  $("#prov").textContent = P.provider === "stub" ? "demo" : (P.provider || "");
+  const t = totals();
+  $("#progTxt").innerHTML = `<b>${t.approved}</b>/${t.total}`;
+  $("#progFill").style.width = t.total ? `${(t.approved / t.total) * 100}%` : "0%";
+  $("#railN").textContent = `${t.approved}/${t.total}`;
 }
 
-function updateProgress() {
-  const total = P.paragraphs.length;
-  const done = P.paragraphs.filter(p => p.approved).length;
-  $("#progTxt").innerHTML = `<b>${done}</b>/${total}`;
-  $("#progFill").style.width = total ? `${(done / total) * 100}%` : "0%";
+/* ------------------------------------------------------------ albero */
+
+function leafHtml(p) {
+  const st = p.approved ? "approved" : p.status === "handed" ? "handed" : p.status === "draft" ? "draft" : "";
+  return `<button class="leaf" data-pid="${p.id}" aria-current="${p.id === cur}">
+    <span class="i">${String(p.id).padStart(2, "0")}</span>
+    <span class="nm">${esc(p.label || "Senza testo")}</span>
+    <span class="st ${st}"></span>
+  </button>`;
 }
 
-function renderRail() {
-  const list = $("#railList");
-  list.innerHTML = "";
-  $("#railN").textContent = P.paragraphs.length;
-  for (const p of P.paragraphs) {
-    const b = document.createElement("button");
-    b.className = "seg";
-    b.setAttribute("aria-current", p.id === cur ? "true" : "false");
-    const st = p.approved ? "approved" : p.handed ? "handed" : p.status === "draft" ? "draft" : "";
-    b.innerHTML = `<span class="i">${String(p.id).padStart(2, "0")}</span>
-      <span class="snip">${esc(p.source.slice(0, 80))}${p.source.length > 80 ? "…" : ""}</span>
-      <span class="st ${st}"></span>`;
-    b.onclick = () => select(p.id);
-    list.appendChild(b);
+function nodeHtml(n, depth) {
+  const open = !closed.has(n.id);
+  const kids = [
+    ...n.subs.map(s => nodeHtml(s, depth + 1)),
+    ...n.paragraphs.map(leafHtml)
+  ].join("");
+  return `<div class="node d${depth}">
+    <button class="nh" data-toggle="${n.id}" aria-expanded="${open}">
+      <span class="car">${open ? "▾" : "▸"}</span>
+      <span class="nm">${esc(n.title)}</span>
+      <span class="c">${n.approved}/${n.total}</span>
+      <i class="dot ${n.status}"></i>
+    </button>
+    <div class="kids" ${open ? "" : "hidden"}>${kids}</div>
+  </div>`;
+}
+
+function renderTree() {
+  const el = $("#tree");
+  el.innerHTML = (P.chapters || []).map(c => nodeHtml(c, 0)).join("")
+    || `<div class="tree-empty">Nessun capitolo.</div>`;
+}
+
+$("#tree").addEventListener("click", ev => {
+  const tog = ev.target.closest("[data-toggle]");
+  if (tog) {
+    const id = tog.dataset.toggle;
+    if (closed.has(id)) closed.delete(id); else closed.add(id);
+    renderTree();
+    return;
   }
-}
+  const leaf = ev.target.closest("[data-pid]");
+  if (leaf) select(Number(leaf.dataset.pid));
+});
 
-function segsHtml(v, badges) {
+/* ------------------------------------------------------------ centro */
+
+function segsHtml(v) {
   return v.segs.map(s => {
-    const hs = s.hs || (s.src ? [s.src] : null);
-    if (!hs) return esc(s.t);
-    const cls = ["w", hs.length > 1 ? "multi" : P.helpers[hs[0]].cls];
+    if (!s.src && !s.pend) return esc(s.t);
+    const cls = ["w", s.src ? P.helpers[s.src].cls : P.helpers.ai.cls];
     if (s.pend) cls.push("pend");
-    const badge = badges && s.pend && hs.length > 1 ? `<span class="cnt">${hs.length}</span>` : "";
     const attr = s.pend && s.ids ? ` data-ids="${s.ids.join(",")}"` : "";
-    return `<span class="${cls.join(" ")}"${attr}>${esc(s.t)}${badge}</span>`;
+    return `<span class="${cls.join(" ")}"${attr}>${esc(s.t)}</span>`;
   }).join("");
 }
 
@@ -141,14 +189,17 @@ function previewHtml(v) {
 }
 
 function renderCenter() {
-  const p = P.paragraphs.find(x => x.id === cur);
-  $("#srcText").innerHTML = p.source.split("\n").map(t => `<p>${esc(t)}</p>`).join("");
-  $("#srcMeta").textContent = `par. ${p.id} · ${p.source.trim().split(/\s+/).length} parole`;
+  const p = V.where || null;
+  const src = $("#srcText");
+  const srcBlock = findSource(V.id);
+  src.innerHTML = srcBlock.split("\n").map(t => `<p>${esc(t)}</p>`).join("");
+  $("#srcMeta").textContent = `par. ${V.id} · ${srcBlock.trim().split(/\s+/).filter(Boolean).length} parole`;
+  $("#srcWhere").textContent = p ? [p.chapter, p.sub].filter(Boolean).join(" › ") : "";
   $("#apMeta").textContent = `${V.words} parole${V.manual ? " · toccato da te" : ""}`;
 
   const ap = $("#apText");
-  ap.innerHTML = V.text ? segsHtml(V, true) : "";
-  ap.dataset.ph = "Nessun testo. Chiedi agli aiutanti, oppure scrivi qui.";
+  ap.innerHTML = V.text ? segsHtml(V) : "";
+  ap.dataset.ph = "Nessun testo. Clicca «Chiedi all’aiutante», oppure scrivi qui.";
   ap.setAttribute("contenteditable", V.handed || V.approved ? "false" : "true");
 
   $("#apNote").textContent = V.approved
@@ -157,53 +208,56 @@ function renderCenter() {
       ? "È nell’editor: l’approvazione è a destra."
       : "Scrivi qui: salvo quando esci dalla casella.";
 
-  const counts = { voce: 0, term: 0, lett: 0, scritt: 0 };
-  V.segs.forEach(s => { if (s.src) counts[s.src] = (counts[s.src] || 0) + 1; });
-  $("#legend").innerHTML = ["voce", "term", "lett", "scritt"].map(h => {
-    const n = counts[h] || 0;
-    return `<span class="lg ${n ? "" : "off"}" style="--c:${P.helpers[h].color}"><i></i>${esc(P.helpers[h].short)}${n ? ` ${n}` : ""}</span>`;
-  }).join("") + `<span class="note" style="margin-left:auto">ogni colore è una firma</span>`;
+  let n = 0;
+  V.segs.forEach(s => { if (s.src) n++; });
+  $("#legend").innerHTML = `<span class="lg ${n ? "" : "off"}" style="--c:${P.helpers.ai.color}"><i></i>Aiutante${n ? ` ${n}` : ""}</span>
+    <span class="note" style="margin-left:auto">una firma sola: l’aiutante propone, tu decidi</span>`;
 }
+
+function findSource(id) {
+  for (const c of P.chapters) {
+    for (const s of c.subs) {
+      const hit = s.paragraphs.find(p => p.id === id);
+      if (hit) return hit.source || "";
+    }
+    const hit = c.paragraphs.find(p => p.id === id);
+    if (hit) return hit.source || "";
+  }
+  return "";
+}
+
+/* ------------------------------------------------------------ aiutante */
 
 function renderHelpers() {
   const rows = $("#rows");
+  const pend = V.edits.filter(e => e.st === "pend");
+  const meta = !V.text ? { st: "", txt: "spento" }
+    : pend.length ? { st: "busy", txt: `${pend.length} ${pend.length === 1 ? "aperta" : "aperte"}` }
+      : { st: "fatto", txt: "fatto" };
+
   rows.innerHTML = "";
-  const pend = h => V.edits.filter(e => e.h === h && e.st === "pend").length;
-  const meta = {
-    voce: V.text ? { st: "fatto", txt: "fatto" } : { st: "", txt: "spento" },
-    scritt: !V.writer ? { st: "", txt: "pronto" }
-      : V.writer.st === "pend" ? { st: "busy", txt: "1 proposta" }
-        : { st: "fatto", txt: V.writer.st === "acc" ? "usato" : "rifiutato" },
-    term: pend("term") ? { st: "busy", txt: `${pend("term")} aperta` } : { st: "fatto", txt: "fatto" },
-    lett: pend("lett") ? { st: "busy", txt: `${pend("lett")} aperta` } : { st: "fatto", txt: "fatto" }
-  };
+  const b = document.createElement("button");
+  b.className = `crow ${meta.st}`;
+  b.style.setProperty("--c", P.helpers.ai.color);
+  b.setAttribute("aria-expanded", openRow === "ai" ? "true" : "false");
+  b.innerHTML = `<span class="n">1</span><span class="dot"></span>
+    <span class="nm">${esc(P.helpers.ai.name)}</span><span class="st">${esc(meta.txt)}</span>`;
+  b.onclick = () => { openRow = openRow === "ai" ? null : "ai"; renderHelpers(); };
+  rows.appendChild(b);
 
-  ["voce", "scritt", "term", "lett"].forEach((h, i) => {
-    const m = meta[h];
-    const b = document.createElement("button");
-    b.className = `crow ${m.st}`;
-    b.setAttribute("aria-expanded", openRow === h ? "true" : "false");
-    b.style.setProperty("--c", P.helpers[h].color);
-    b.innerHTML = `<span class="n">${i + 1}</span><span class="dot"></span>
-      <span class="nm">${esc(P.helpers[h].name)}</span><span class="st">${esc(m.txt)}</span>`;
-    b.onclick = () => { openRow = openRow === h ? null : h; renderHelpers(); };
-    rows.appendChild(b);
-    if (openRow === h) rows.appendChild(detail(h));
-  });
-
-  if (openRow === "scritt") {
-    const ok = rows.querySelector("#wOk");
-    if (ok) {
-      ok.onclick = () => writerAct("accept");
-      rows.querySelector("#wNo").onclick = () => writerAct("reject");
-    }
+  if (openRow === "ai") {
+    const d = document.createElement("div");
+    d.className = "rowdet";
+    d.innerHTML = `<p>Scrive la prima versione e propone modifiche da tre angoli: letterale, idiomatico, voce dell’autore.</p>`
+      + (V.edits.length
+        ? V.edits.map(item).join("")
+        : `<p>${V.text ? "Nessuna proposta aperta." : "Non ha ancora scritto: usa «Chiedi all’aiutante»."}</p>`);
+    rows.appendChild(d);
   }
 
+  const acc = V.edits.filter(e => e.st === "acc").length;
   $("#credits").innerHTML = `<b>Crediti del paragrafo</b>
-    <div class="cr"><i style="--c:${P.helpers.voce.color}"></i>Voce ${V.text ? "1" : "0"}</div>
-    <div class="cr"><i style="--c:${P.helpers.term.color}"></i>Terminologo ${V.edits.filter(e => e.h === "term" && e.st === "acc").length}</div>
-    <div class="cr"><i style="--c:${P.helpers.lett.color}"></i>Lettore ${V.edits.filter(e => e.h === "lett" && e.st === "acc").length}</div>
-    <div class="cr"><i style="--c:${P.helpers.scritt.color}"></i>Scrittore ${V.writer && V.writer.st === "acc" ? "1" : "0"}</div>
+    <div class="cr"><i style="--c:${P.helpers.ai.color}"></i>Aiutante ${V.text ? 1 + acc : 0}</div>
     <div style="margin-top:6px">${V.open ? `${V.open} ${V.open === 1 ? "proposta aperta" : "proposte aperte"}` : "Nessuna proposta aperta"}</div>`;
 }
 
@@ -212,46 +266,29 @@ const LABEL = { pend: "aperta", acc: "accettata", rej: "rifiutata", sup: "supera
 function item(e) {
   return `<div class="pitem ${e.st === "acc" ? "ok" : e.st === "rej" || e.st === "sup" ? "no" : ""}">
     <div class="pt"><b>${esc(e.from)}</b> → <b>${esc(e.to)}</b></div>
-    <div class="pw2">${esc(e.why || "")}</div>
+    <div class="pw2"><span class="tag">${KIND[e.kind] || "idiomatico"}</span> ${esc(e.why || "")}</div>
     <div class="pr">${e.st === "pend"
-      ? `<button class="btn small okb" data-ok="${e.id}">✓ Accetta</button><button class="btn small" data-no="${e.id}">✕ Rifiuta</button>`
+      ? `<button class="btn small okb" data-acc="${e.id}">✓ Accetta</button><button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>`
       : `<span class="tag">${LABEL[e.st]}</span>`}</div>
   </div>`;
 }
 
-function detail(h) {
-  const d = document.createElement("div");
-  d.className = "rowdet";
-  if (h === "voce") {
-    d.innerHTML = `<p>La Voce lavora per prima: scrive la stesura che gli altri aiutanti leggono.</p>
-      <p>${V.text ? "Ha scritto questo paragrafo." : "Non ha ancora scritto: usa «Chiedi agli aiutanti»."}</p>`;
-    return d;
-  }
-  if (h === "scritt") {
-    if (!V.writer) { d.innerHTML = "<p>Non ha ancora proposto un paragrafo.</p>"; return d; }
-    d.innerHTML = `<div class="pitem ${V.writer.st === "acc" ? "ok" : V.writer.st === "rej" || V.writer.st === "sup" ? "no" : ""}">
-      <div class="pt">Paragrafo intero</div>
-      <div class="pw2">${esc(V.writer.text)}</div>
-      ${V.writer.why ? `<div class="pw2" style="margin-top:4px"><i>${esc(V.writer.why)}</i></div>` : ""}
-      <div class="pr">${V.writer.st === "pend"
-        ? `<button class="btn small okb" id="wOk">✓ Usa il paragrafo</button><button class="btn small" id="wNo">✕ Rifiuta qui</button>`
-        : `<span class="tag">${{ acc: "usato", rej: "rifiutato", sup: "superato" }[V.writer.st] || "aperto"}</span>`}</div>
-    </div>`;
-    return d;
-  }
-  const list = V.edits.filter(e => e.h === h);
-  d.innerHTML = list.length ? list.map(item).join("") : "<p>Nessuna proposta da questo aiutante.</p>";
-  return d;
-}
+$("#rows").addEventListener("click", ev => {
+  const a = ev.target.closest("[data-acc]");
+  const r = ev.target.closest("[data-rej]");
+  if (a) decideEdit(a.dataset.acc, "accept");
+  if (r) decideEdit(r.dataset.rej, "reject");
+});
+
+/* ------------------------------------------------------------ integrazione */
 
 function renderInteg() {
   const pill = $("#apPill");
   pill.textContent = STATUS[V.status] || "Vuoto";
   pill.className = `pill ${PILL[V.status] || "todo"}`;
 
-  const body = $("#integBody");
   const checks = V.checks || [];
-  body.innerHTML = `
+  $("#integBody").innerHTML = `
     <div class="iprev ${V.handed ? "handed" : ""}">
       <div class="ih">Cosa arriva all’editor</div>
       <div class="it">${V.text ? previewHtml(V) : ""}</div>
@@ -263,7 +300,6 @@ function renderInteg() {
       <div><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></div></div>`).join("")}
     <div class="istat">
       <span>${V.open} ${V.open === 1 ? "aperta" : "aperte"}</span>
-      <span>${V.shared} ${V.shared === 1 ? "condivisa" : "condivise"}</span>
       <span>${V.words} parole</span>
     </div>`;
 
@@ -273,7 +309,7 @@ function renderInteg() {
   } else if (V.handed) {
     foot.innerHTML = `<button class="btn small primary" id="approveBtn">✓ Approva il paragrafo</button>
       <button class="btn small" id="reopenBtn">Riapri le decisioni</button>`;
-    $("#approveBtn").onclick = () => approvePara();
+    $("#approveBtn").onclick = approvePara;
     $("#reopenBtn").onclick = () => handoffAct("reopen");
   } else {
     const block = V.open > 0;
@@ -291,15 +327,14 @@ function openPop(ids, anchor) {
   const edits = ids.map(id => V.openEdits.find(e => e.id === id)).filter(Boolean);
   if (!edits.length) return;
   const pop = $("#pop");
-  const hs = [...new Set(edits.map(e => e.h))];
   pop.innerHTML = `<button class="px" aria-label="Chiudi">✕</button>
-    <div class="ph">${hs.map(h => `<i style="--c:${P.helpers[h].color}"></i>${esc(P.helpers[h].short)}`).join(" · ")}
+    <div class="ph"><i style="--c:${P.helpers.ai.color}"></i>${esc(P.helpers.ai.short)}
       <span class="tag">${edits.length} ${edits.length === 1 ? "proposta" : "proposte"}</span></div>
     <div class="pw">«${esc(edits[0].from)}»</div>
     ${edits.map(e => `<div class="prop">
       <div class="av" style="--c:${P.helpers[e.h].color}">${P.helpers[e.h].sign}</div>
       <div>
-        <div class="pn">${esc(P.helpers[e.h].name)}</div>
+        <div class="pn">${esc(P.helpers[e.h].name)} <span class="tag">${KIND[e.kind] || "idiomatico"}</span></div>
         <div class="pt">${esc(e.to)}</div>
         <div class="pw2">${esc(e.why || "")}</div>
         <div class="pr">
@@ -307,7 +342,7 @@ function openPop(ids, anchor) {
           <button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>
         </div>
       </div></div>`).join("")}
-    <div class="pf">Accettare un aiutante rende «superato» l’altro. Solo il tuo clic cambia il testo.</div>`;
+    <div class="pf">Solo il tuo clic cambia il testo.</div>`;
 
   pop.classList.add("on");
   const r = anchor.getBoundingClientRect();
@@ -336,13 +371,6 @@ async function decideEdit(editId, action) {
   toast(action === "accept" ? "Scelta accettata." : "Proposta rifiutata.");
 }
 
-async function writerAct(action) {
-  const d = await act(`/api/paragraphs/${cur}/writer`, { action });
-  if (!d) return;
-  render();
-  toast(action === "accept" ? "Paragrafo dello Scrittore in uso." : "Paragrafo rifiutato.");
-}
-
 async function handoffAct(what) {
   const d = await act(`/api/paragraphs/${cur}/${what}`, {});
   if (!d) return;
@@ -354,7 +382,6 @@ async function approvePara() {
   const d = await act(`/api/paragraphs/${cur}/approve`, {});
   if (!d) return;
   render();
-  updateProgress();
   toast("Paragrafo approvato.");
 }
 
@@ -366,10 +393,11 @@ async function ask() {
   b.disabled = true;
   b.textContent = "Sto chiedendo…";
   try {
-    const d = await api(`/api/paragraphs/${cur}/suggest`, { method: "idiomatico" });
-    apply(d.paragraph);
+    const d = await api(`/api/paragraphs/${cur}/suggest`, {});
+    V = d.paragraph;
+    await refresh();
     render();
-    toast(`Proposte da ${d.provider === "demo" ? "demo" : d.provider}.`);
+    toast(d.provider === "demo" ? "Proposte demo." : `Proposte da ${d.provider}.`);
   } catch (e) {
     toast(e.message);
   } finally {
@@ -379,9 +407,163 @@ async function ask() {
   }
 }
 
+/* ------------------------------------------------------------ pannello struttura */
+
+let sh = null;
+
+async function openSheet() {
+  $("#sheet").classList.add("on");
+  await loadSheet();
+}
+
+function closeSheet() {
+  $("#sheet").classList.remove("on");
+}
+
+async function loadSheet() {
+  try {
+    sh = await api("/api/document");
+    renderSheet();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function blockRow(b) {
+  const t = esc(String(b.text || "").replace(/\s+/g, " ").slice(0, 90));
+  if (b.kind === "heading") {
+    return `<div class="blk h">
+      <span class="tag">H${b.level}</span>
+      <span class="t">${t}</span>
+      <select class="sel" data-lvl="${b.id}" aria-label="Livello">
+        <option value="1" ${b.level === 1 ? "selected" : ""}>capitolo</option>
+        <option value="2" ${b.level === 2 ? "selected" : ""}>sottocapitolo</option>
+        <option value="3" ${b.level === 3 ? "selected" : ""}>sottosezione</option>
+        <option value="0">testo</option>
+      </select></div>`;
+  }
+  if (b.kind === "skip") {
+    return `<div class="blk skip"><span class="tag">—</span><span class="t">${t}</span>
+      <button class="btn small" data-text="${b.id}">rimetti</button></div>`;
+  }
+  return `<div class="blk"><span class="tag">¶</span><span class="t">${t}</span>
+    <span class="meta">${b.words} parole</span>
+    <button class="btn small" data-skip="${b.id}">escludi</button></div>`;
+}
+
+function renderSheet() {
+  const d = sh.document;
+  const tot = sh.totals;
+  $("#shMeta").textContent = `${d.name || "senza nome"} · ${d.blocks.length} blocchi · ${d.candidates.length} candidati · ${tot.approved}/${tot.total}`;
+
+  $("#shBody").innerHTML = `
+    <section class="sh-sec">
+      <div class="sh-lbl">Importa un testo nuovo</div>
+      <input class="inp" id="shName" placeholder="Nome del documento" value="${esc(d.name || "")}">
+      <textarea class="ta" id="shText" placeholder="Incolla qui il testo. Ogni paragrafo è separato da una riga vuota."></textarea>
+      <div class="sh-row">
+        <button class="btn primary" id="shImport">Importa</button>
+        <button class="btn" id="shAnalyze">Prepara la struttura con l’IA</button>
+        <button class="btn" id="shSample">Apri Alice</button>
+      </div>
+      <div class="sh-note">L’IA sceglie solo quali righe sono titoli. Il testo non viene riscritto.</div>
+    </section>
+    <section class="sh-sec">
+      <div class="sh-lbl">Struttura attuale</div>
+      <div class="blks">${d.blocks.map(blockRow).join("") || `<div class="tree-empty">Nessun blocco.</div>`}</div>
+    </section>`;
+
+  $("#shImport").onclick = doImport;
+  $("#shAnalyze").onclick = doAnalyze;
+  $("#shSample").onclick = doSample;
+
+  $("#shBody").querySelectorAll("[data-lvl]").forEach(sel => {
+    sel.onchange = async () => {
+      const level = Number(sel.value);
+      await blockAct(level === 0 ? { id: Number(sel.dataset.lvl), kind: "text" } : { id: Number(sel.dataset.lvl), kind: "heading", level });
+    };
+  });
+  $("#shBody").querySelectorAll("[data-skip]").forEach(b => {
+    b.onclick = () => blockAct({ id: Number(b.dataset.skip), kind: "skip" });
+  });
+  $("#shBody").querySelectorAll("[data-text]").forEach(b => {
+    b.onclick = () => blockAct({ id: Number(b.dataset.text), kind: "text" });
+  });
+}
+
+async function blockAct(body) {
+  try {
+    sh = await api("/api/document/block", body);
+    renderSheet();
+    await refresh();
+    if (!V) return;
+    const d = await api(`/api/paragraphs/${cur}`);
+    V = d.paragraph;
+    render();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function doImport() {
+  const text = $("#shText").value.trim();
+  const name = $("#shName").value.trim() || "Documento importato";
+  if (!text) { toast("Incolla un testo."); return; }
+  if (!confirm("Il testo nuovo sostituisce quello aperto e azzera lo stato dei paragrafi. Continuo?")) return;
+  try {
+    sh = await api("/api/document/import", { name, text });
+    renderSheet();
+    await refresh();
+    const id = firstParagraph(sh.tree);
+    if (id !== null) await select(id);
+    toast(`${sh.document.blocks.length} blocchi, ${sh.document.candidates.length} candidati titolo.`);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function doAnalyze() {
+  const btn = $("#shAnalyze");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Cerco i titoli…";
+  try {
+    const d = await api("/api/document/analyze", {});
+    sh = d;
+    renderSheet();
+    await refresh();
+    toast(`${d.found} titoli trovati.`);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+async function doSample() {
+  if (!confirm("Riapro il testo di esempio e azzero lo stato. Continuo?")) return;
+  try {
+    const d = await api("/api/document/sample", {});
+    sh = d;
+    P = d.project;
+    renderSheet();
+    renderTop();
+    renderTree();
+    const id = firstParagraph(P.chapters);
+    if (id !== null) await select(id);
+    toast("Testo di esempio riaperto.");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
 /* ------------------------------------------------------------ eventi */
 
 $("#askBtn").onclick = ask;
+$("#structBtn").onclick = openSheet;
+$("#shClose").onclick = closeSheet;
+$("#sheet").addEventListener("click", ev => { if (ev.target.id === "sheet") closeSheet(); });
 
 $("#apText").addEventListener("click", ev => {
   const span = ev.target.closest("[data-ids]");
@@ -402,11 +584,7 @@ async function saveText() {
   const d = await act(`/api/paragraphs/${cur}/text`, { text });
   $("#apText").classList.remove("saving");
   if (!d) return;
-  renderRail();
-  renderHelpers();
-  renderInteg();
-  renderTop();
-  $("#apMeta").textContent = `${V.words} parole · toccato da te`;
+  render();
 }
 
 $("#apText").addEventListener("blur", async () => {
@@ -431,7 +609,7 @@ document.addEventListener("click", ev => {
 });
 
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape") closePop();
+  if (ev.key === "Escape") { closePop(); closeSheet(); }
 });
 
 boot();

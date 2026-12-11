@@ -1,26 +1,68 @@
 import fs from "node:fs";
 import path from "node:path";
+import { structureOf, paragraphsOf, candidatesOf, splitText } from "./document.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DATA = path.join(ROOT, "data");
 const STATE = path.join(DATA, "state.json");
+const DOC = path.join(DATA, "document.json");
+const SEED = path.join(DATA, "project.json");
 
 export const HELPERS = {
-  voce: { name: "Voce dell’autore", short: "Voce", color: "#7A4E7E", cls: "v", sign: "V" },
-  scritt: { name: "Scrittore", short: "Scrittore", color: "#B4553A", cls: "s", sign: "S" },
-  term: { name: "Terminologo", short: "Terminologo", color: "#2F7F72", cls: "t", sign: "T" },
-  lett: { name: "Lettore", short: "Lettore", color: "#5B6ABF", cls: "l", sign: "L" }
+  ai: { name: "Aiutante", short: "Aiutante", color: "#7A4E7E", cls: "a", sign: "A" }
 };
 
-const project = JSON.parse(fs.readFileSync(path.join(DATA, "project.json"), "utf8"));
-const byId = new Map(project.paragraphs.map(p => [p.id, p]));
+let doc = readDoc();
+let state = readState();
+let byId = new Map();
+let paras = [];
+let chapters = [];
+let where = new Map();
+reindex();
 
-let state = load();
+function readDoc() {
+  for (const f of [DOC, SEED]) {
+    try {
+      const d = JSON.parse(fs.readFileSync(f, "utf8"));
+      if (d && Array.isArray(d.blocks)) return d;
+    } catch {}
+  }
+  return { title: "Senza titolo", from: "EN", to: "IT", blocks: [], glossary: [] };
+}
 
-function load() {
+function reindex() {
+  paras = paragraphsOf(doc.blocks);
+  byId = new Map(paras.map(p => [p.id, p]));
+  chapters = structureOf(doc.blocks);
+  where = new Map();
+  for (const c of chapters) {
+    const tag = { chapter: c.title, sub: null };
+    for (const p of c.paragraphs) where.set(p.id, tag);
+    for (const s of c.subs) {
+      for (const p of s.paragraphs) where.set(p.id, { chapter: c.title, sub: s.title });
+    }
+  }
+  for (const p of paras) if (!state.paragraphs[p.id]) state.paragraphs[p.id] = blank(p.id);
+}
+
+function blank(id) {
+  return { id, base: "", edits: [], handed: false, approved: false, manual: false };
+}
+
+function readState() {
   try {
     const raw = JSON.parse(fs.readFileSync(STATE, "utf8"));
-    if (raw && raw.paragraphs) return raw;
+    if (raw && raw.paragraphs) {
+      for (const e of Object.values(raw.paragraphs)) {
+        delete e.writer;
+        if (!("manual" in e)) e.manual = false;
+        for (const ed of e.edits || []) {
+          ed.h = "ai";
+          if (!["letterale", "idiomatico", "voce"].includes(ed.kind)) ed.kind = "idiomatico";
+        }
+      }
+      return raw;
+    }
   } catch {}
   return { paragraphs: {} };
 }
@@ -32,8 +74,17 @@ function persist() {
   fs.renameSync(tmp, STATE);
 }
 
-function blank(id) {
-  return { id, base: "", edits: [], writer: null, handed: false, approved: false, manual: false };
+function persistDoc() {
+  fs.mkdirSync(DATA, { recursive: true });
+  const tmp = DOC + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
+  fs.renameSync(tmp, DOC);
+}
+
+export function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
 }
 
 export function entry(id) {
@@ -43,26 +94,8 @@ export function entry(id) {
   return state.paragraphs[id];
 }
 
-function httpError(status, message) {
-  const e = new Error(message);
-  e.status = status;
-  return e;
-}
-export { httpError };
-
 /* ------------------------------------------------------------ calcolo */
 
-const samePend = (a, b) => {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return a.hs.join() === b.hs.join() && a.ids.join() === b.ids.join();
-};
-
-/**
- * Testo corrente = base piu le modifiche accettate.
- * Sopra il testo segna le proposte aperte: due aiutanti sulla stessa parola
- * danno un solo tratto con due icone.
- */
 export function render(e) {
   let parts = [{ t: e.base }];
 
@@ -95,10 +128,7 @@ export function render(e) {
     live.push(ed);
     for (let k = i; k < i + ed.from.length; k++) {
       const hit = pend[k];
-      pend[k] = {
-        hs: [...new Set([...(hit ? hit.hs : []), ed.h])],
-        ids: [...new Set([...(hit ? hit.ids : []), ed.id])]
-      };
+      pend[k] = { ids: [...new Set([...(hit ? hit.ids : []), ed.id])] };
     }
   }
 
@@ -106,10 +136,11 @@ export function render(e) {
   let i = 0;
   while (i < text.length) {
     let j = i + 1;
-    while (j < text.length && src[j] === src[i] && samePend(pend[j], pend[i])) j++;
+    const same = (a, b) => (a ? a.ids.join() : "") === (b ? b.ids.join() : "");
+    while (j < text.length && src[j] === src[i] && same(pend[j], pend[i])) j++;
     const seg = { t: text.slice(i, j) };
     if (src[i]) seg.src = src[i];
-    if (pend[i]) { seg.pend = true; seg.hs = pend[i].hs; seg.ids = pend[i].ids; }
+    if (pend[i]) { seg.pend = true; seg.ids = pend[i].ids; }
     segs.push(seg);
     i = j;
   }
@@ -117,14 +148,11 @@ export function render(e) {
   return { text, segs, live };
 }
 
-/* ------------------------------------------------------------ vista */
-
 export function view(id, checksFor) {
   const e = entry(id);
+  const p = byId.get(Number(id));
   const { text, segs, live } = render(e);
-  const pending = e.edits.filter(x => x.st === "pend");
-  const shared = segs.filter(s => s.pend && s.hs.length > 1).length;
-  const open = pending.length + (e.writer && e.writer.st === "pend" ? 1 : 0);
+  const open = e.edits.filter(x => x.st === "pend").length;
   const status = e.approved ? "approved" : e.handed ? "handed" : open ? "draft" : text ? "ready" : "empty";
   return {
     id: e.id,
@@ -132,50 +160,82 @@ export function view(id, checksFor) {
     text,
     segs,
     open,
-    shared,
     manual: e.manual,
-    writer: e.writer,
-    edits: e.edits.map(x => ({ id: x.id, h: x.h, from: x.from, to: x.to, why: x.why, st: x.st })),
-    openEdits: live.map(x => ({ id: x.id, h: x.h, from: x.from, to: x.to, why: x.why })),
+    where: where.get(Number(id)) || null,
+    edits: e.edits.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, st: x.st })),
+    openEdits: live.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why })),
     handed: e.handed,
     approved: e.approved,
-    checks: checksFor ? checksFor(e, byId.get(Number(id)), text, open, project.glossary) : [],
+    checks: checksFor ? checksFor(e, p, text, open, doc.glossary || []) : [],
     words: text.trim() ? text.trim().split(/\s+/).length : 0
+  };
+}
+
+/* ------------------------------------------------------ contatori dell'albero */
+
+function leafOf(p) {
+  const v = view(p.id);
+  return {
+    id: p.id,
+    source: p.source || "",
+    label: (v.text || p.source || "").replace(/\s+/g, " ").slice(0, 64),
+    status: v.status,
+    approved: v.approved,
+    words: v.words
+  };
+}
+
+function rollup(node) {
+  const subs = (node.subs || []).map(rollup);
+  const leaves = (node.paragraphs || []).map(leafOf);
+  const items = [...leaves, ...subs.flatMap(s => s.items)];
+  const approved = items.filter(i => i.approved).length;
+  const total = items.length;
+  const words = items.reduce((n, i) => n + i.words, 0);
+  const status = total === 0 ? "empty"
+    : approved === total ? "done"
+      : items.some(i => i.status !== "empty") ? "working" : "todo";
+  return {
+    id: node.id,
+    title: node.title,
+    level: node.level,
+    approved,
+    total,
+    words,
+    status,
+    paragraphs: leaves,
+    subs,
+    items
   };
 }
 
 export function summary() {
   return {
-    title: project.title,
-    from: project.from,
-    to: project.to,
-    author: project.author,
-    glossary: project.glossary,
+    title: doc.title,
+    name: doc.name || "",
+    from: doc.from,
+    to: doc.to,
+    author: doc.author || "",
+    glossary: doc.glossary || [],
     helpers: HELPERS,
-    paragraphs: project.paragraphs.map(p => {
-      const v = view(p.id);
-      return {
-        id: p.id,
-        source: p.source,
-        draft: v.text,
-        handed: v.handed,
-        approved: v.approved,
-        status: v.status,
-        open: v.open
-      };
-    })
+    chapters: chapters.map(rollup),
+    document: {
+      name: doc.name || doc.title || "",
+      blocks: doc.blocks.length,
+      paragraphs: paras.length,
+      imported: fs.existsSync(DOC),
+      candidates: candidatesOf(doc.blocks).length
+    }
   };
 }
 
 export function progress() {
-  const all = project.paragraphs.map(p => view(p.id));
+  const all = paras.map(p => view(p.id));
   return { approved: all.filter(v => v.approved).length, total: all.length };
 }
 
-/* ------------------------------------------------------------ azioni */
+/* ------------------------------------------------------------ testo */
 
-/** Il modello a volte aggiunge puntini o virgolette alle stringhe. Le togliamo,
- *  e scartiamo la modifica se la stringa non è nel testo. */
 function clean(s) {
   let t = String(s ?? "").trim();
   for (let i = 0; i < 3; i++) {
@@ -185,28 +245,38 @@ function clean(s) {
   return t.trim();
 }
 
-export function suggestionsMerged(id, props) {
+const KINDS = ["letterale", "idiomatico", "voce"];
+
+export function suggestionsMerged(id, out) {
   const e = entry(id);
-  if (props.voce) { e.base = props.voce; e.manual = false; }
-  e.edits = e.edits.filter(x => x.st !== "pend" || (x.h !== "term" && x.h !== "lett"));
-  const add = (list, h) => (Array.isArray(list) ? list : [])
-    .map(x => (x ? { from: clean(x.from), to: clean(x.to), why: x.why } : null))
-    .filter(x => x && x.from && x.to && x.from !== x.to && e.base.includes(x.from))
-    .filter(x => !project.glossary.some(g => x.to.toLowerCase().includes(g.src.toLowerCase())))
-    .slice(0, 4)
-    .forEach((x, i) => e.edits.push({
-      id: `${h}-${Date.now().toString(36)}-${i}`,
-      h,
-      from: x.from,
-      to: x.to,
-      why: String(x.why || "").slice(0, 240),
-      st: "pend"
-    }));
-  add(props.term, "term");
-  add(props.lett, "lett");
-  if (props.scritt && props.scritt.text) {
-    e.writer = { text: String(props.scritt.text), why: String(props.scritt.why || "").slice(0, 240), st: "pend" };
+  const fresh = String(out.text || "").trim();
+  if (fresh && !e.base.trim()) {
+    e.base = fresh;
+    e.manual = false;
   }
+  e.edits = e.edits.filter(x => x.st !== "pend");
+
+  const list = (Array.isArray(out.edits) ? out.edits : [])
+    .map(x => (x ? {
+      from: clean(x.from),
+      to: clean(x.to),
+      why: String(x.why || "").slice(0, 240),
+      kind: KINDS.includes(x.kind) ? x.kind : "idiomatico"
+    } : null))
+    .filter(x => x && x.from && x.to && x.from !== x.to && e.base.includes(x.from))
+    .filter(x => !(doc.glossary || []).some(g => x.to.toLowerCase().includes(g.src.toLowerCase())))
+    .slice(0, 4);
+
+  list.forEach((x, i) => e.edits.push({
+    id: `ai-${Date.now().toString(36)}-${i}`,
+    h: "ai",
+    kind: x.kind,
+    from: x.from,
+    to: x.to,
+    why: x.why,
+    st: "pend"
+  }));
+
   persist();
   return view(id);
 }
@@ -236,25 +306,6 @@ export function decide(id, editId, action) {
   return view(id);
 }
 
-export function decideWriter(id, action) {
-  const e = entry(id);
-  if (!e.writer) throw httpError(404, "Nessuna proposta dello Scrittore.");
-  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
-  if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
-  if (action === "accept") {
-    e.base = e.writer.text;
-    e.manual = false;
-    e.writer.st = "acc";
-    e.edits.forEach(x => { if (x.st === "pend") x.st = "sup"; });
-  } else if (action === "reject") {
-    e.writer.st = "rej";
-  } else {
-    throw httpError(400, "Azione non valida.");
-  }
-  persist();
-  return view(id);
-}
-
 export function setText(id, text) {
   const e = entry(id);
   if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
@@ -262,7 +313,6 @@ export function setText(id, text) {
   e.base = String(text || "");
   e.manual = true;
   e.edits = [];
-  if (e.writer && e.writer.st === "pend") e.writer.st = "sup";
   persist();
   return view(id);
 }
@@ -295,9 +345,8 @@ export function reopen(id) {
 }
 
 export function reset(id) {
-  const p = byId.get(Number(id));
-  if (!p) throw httpError(404, "Paragrafo non trovato.");
-  state.paragraphs[id] = blank(p.id);
+  if (!byId.get(Number(id))) throw httpError(404, "Paragrafo non trovato.");
+  state.paragraphs[id] = blank(Number(id));
   persist();
   return view(id);
 }
@@ -307,5 +356,96 @@ export function demoFor(id) {
 }
 
 export function projectInfo() {
-  return project;
+  return doc;
+}
+
+/* ------------------------------------------------------------ documento */
+
+export function documentInfo() {
+  return {
+    document: {
+      name: doc.name || doc.title || "",
+      title: doc.title || "",
+      from: doc.from,
+      to: doc.to,
+      imported: fs.existsSync(DOC),
+      blocks: doc.blocks.map(b => ({
+        id: b.id,
+        kind: b.kind,
+        level: b.level || null,
+        text: b.kind === "heading" ? b.text : b.source,
+        words: b.kind === "text" && b.source ? b.source.trim().split(/\s+/).length : 0
+      })),
+      candidates: candidatesOf(doc.blocks)
+    },
+    tree: chapters.map(rollup),
+    totals: progress()
+  };
+}
+
+export function importDocument({ name, text }) {
+  const blocks = splitText(text);
+  if (!blocks.length) throw httpError(400, "Il testo è vuoto.");
+  if (blocks.length > 3000) throw httpError(400, "Il testo è troppo lungo: massimo 3000 blocchi.");
+  doc = {
+    title: String(name || "Documento importato").slice(0, 120),
+    name: String(name || "").slice(0, 120),
+    from: doc.from || "EN",
+    to: doc.to || "IT",
+    author: doc.author || "",
+    glossary: doc.glossary || [],
+    blocks
+  };
+  state = { paragraphs: {} };
+  reindex();
+  persistDoc();
+  persist();
+  return documentInfo();
+}
+
+export function applyHeadings(headings) {
+  const found = new Map((headings || []).map(h => [Number(h.id), Number(h.level)]));
+  for (const b of doc.blocks) {
+    if (b.kind !== "text" || b.demo) continue;
+    const level = found.get(b.id);
+    if (!level) continue;
+    b.kind = "heading";
+    b.level = Math.min(3, Math.max(1, level));
+    b.text = b.source;
+    delete b.source;
+  }
+  reindex();
+  persistDoc();
+  return documentInfo();
+}
+
+export function setBlock({ id, kind, level }) {
+  const b = doc.blocks.find(x => x.id === Number(id));
+  if (!b) throw httpError(404, "Blocco non trovato.");
+  if (b.demo) throw httpError(409, "Blocco del testo di esempio: non si cambia.");
+  if (kind === "skip") {
+    b.kind = "skip";
+  } else if (kind === "text") {
+    b.kind = "text";
+    b.source = b.text;
+    delete b.text;
+    delete b.level;
+  } else {
+    b.kind = "heading";
+    b.level = Math.min(3, Math.max(1, Number(level) || 1));
+    b.text = b.source || b.text;
+    delete b.source;
+  }
+  reindex();
+  persistDoc();
+  return documentInfo();
+}
+
+export function loadSample() {
+  try { fs.unlinkSync(DOC); } catch {}
+  doc = readDoc();
+  state = { paragraphs: {} };
+  reindex();
+  persist();
+  return documentInfo();
 }
