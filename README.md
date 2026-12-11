@@ -21,10 +21,13 @@ Nessun modello scrive nel testo senza un clic del traduttore.
 - Seleziona un pezzo di originale o di traduzione e chiedi: si apre la barra
   «Chiedi su questa parte». La risposta resta salvata. Se c'è una proposta,
   «Applica» la mette nel testo.
-- Colonna **Integrazione**: anteprima del testo che arriva all'editor, controlli
-  che segnalano e non scrivono, e la sequenza di uscita:
+- **Un pannello solo**, a destra: **Il paragrafo**. Mostra lo stato, quante
+  proposte sono aperte, i controlli che segnalano e non scrivono, le domande
+  salvate, e la sequenza di uscita:
   1. **Passa all'editor** (spento se resta una proposta aperta),
   2. **Approva il paragrafo** (compare solo dopo la consegna).
+- Le proposte non sono in un elenco: stanno nel testo. Punta una parte colorata
+  e la proposta compare in una finestra, con «Accetta» e «Rifiuta».
 - Lo stato del paragrafo si vede in un punto solo, la testata Integrazione:
   `Vuoto`, `Bozza`, `Pronto`, `Consegnato`, `Approvato`.
 

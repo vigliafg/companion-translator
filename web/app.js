@@ -9,7 +9,6 @@ const KIND = { letterale: "letterale", idiomatico: "idiomatico", voce: "voce" };
 let P = null;
 let V = null;
 let cur = 1;
-let openRow = null;
 let asking = false;
 let askSeq = 0;
 let dcTimer = 0;
@@ -69,7 +68,6 @@ async function boot() {
 
 async function select(id) {
   cur = id;
-  openRow = null;
   closePop();
   try {
     const d = await api(`/api/paragraphs/${id}`);
@@ -118,8 +116,7 @@ function render() {
   renderTop();
   renderTree();
   renderCenter();
-  renderHelpers();
-  renderInteg();
+  renderSide();
 }
 
 function renderTop() {
@@ -189,15 +186,8 @@ function segsHtml(v) {
     if (!s.src && !s.pend) return esc(s.t);
     const cls = ["w", s.src ? P.helpers[s.src].cls : P.helpers.ai.cls];
     if (s.pend) cls.push("pend");
-    const attr = s.pend && s.ids ? ` data-ids="${s.ids.join(",")}"` : "";
+    const attr = s.pend && s.ids ? ` data-ids="${s.ids.join(",")}"` : s.editId ? ` data-eid="${s.editId}"` : "";
     return `<span class="${cls.join(" ")}"${attr}>${esc(s.t)}</span>`;
-  }).join("");
-}
-
-function previewHtml(v) {
-  return v.segs.map(s => {
-    if (!s.src) return esc(s.t);
-    return `<span class="w ${P.helpers[s.src].cls}">${esc(s.t)}</span>`;
   }).join("");
 }
 
@@ -243,43 +233,6 @@ function findSource(id) {
 
 /* ------------------------------------------------------------ aiutante */
 
-function renderHelpers() {
-  const rows = $("#rows");
-  const pend = V.edits.filter(e => e.st === "pend");
-  const meta = asking ? { st: "busy", txt: "sta scrivendo…" }
-    : !V.text ? { st: "", txt: "attende" }
-    : pend.length ? { st: "busy", txt: `${pend.length} ${pend.length === 1 ? "aperta" : "aperte"}` }
-      : { st: "fatto", txt: "fatto" };
-
-  rows.innerHTML = "";
-  const b = document.createElement("button");
-  b.className = `crow ${meta.st}`;
-  b.style.setProperty("--c", P.helpers.ai.color);
-  b.setAttribute("aria-expanded", openRow === "ai" ? "true" : "false");
-  b.innerHTML = `<span class="n">1</span><span class="dot"></span>
-    <span class="nm">${esc(P.helpers.ai.name)}</span><span class="st">${esc(meta.txt)}</span>`;
-  b.onclick = () => { openRow = openRow === "ai" ? null : "ai"; renderHelpers(); };
-  rows.appendChild(b);
-
-  if (openRow === "ai") {
-    const d = document.createElement("div");
-    d.className = "rowdet";
-    d.innerHTML = `<p>Scrive la prima versione e propone modifiche da tre angoli: letterale, idiomatico, voce dell’autore.</p>`
-      + (V.edits.length
-        ? V.edits.map(item).join("")
-        : `<p>${asking ? "Sto scrivendo…"
-          : V.text ? "Nessuna proposta aperta. Usa «Chiedi di nuovo» per altre proposte."
-            : "Appena apri il paragrafo, scrive la prima versione."}</p>`)
-      + notesHtml();
-    rows.appendChild(d);
-  }
-
-  const acc = V.edits.filter(e => e.st === "acc").length;
-  $("#credits").innerHTML = `<b>Crediti del paragrafo</b>
-    <div class="cr"><i style="--c:${P.helpers.ai.color}"></i>Aiutante ${V.text ? 1 + acc : 0}</div>
-    <div style="margin-top:6px">${V.open ? `${V.open} ${V.open === 1 ? "proposta aperta" : "proposte aperte"}` : "Nessuna proposta aperta"}</div>`;
-}
-
 const LABEL = { pend: "aperta", acc: "accettata", rej: "rifiutata", sup: "superata" };
 
 function item(e) {
@@ -293,23 +246,7 @@ function item(e) {
   </div>`;
 }
 
-const NST = { pend: "proposta", info: "risposta", app: "applicata", no: "ignorata" };
-
-function notesHtml() {
-  const list = (V.notes || []).filter(n => n.answer);
-  if (!list.length) return "";
-  return `<div class="nlist"><div class="sh-lbl">Domande sul testo</div>`
-    + list.slice().reverse().slice(0, 6).map(n => `<div class="nitem">
-      <div class="nq"><b>«${esc(n.selection)}»</b> ${esc(n.question || "")}</div>
-      <div class="na">${esc(n.answer)}</div>
-      ${n.from ? `<div class="npp"><div class="pt">${esc(n.from)} → <b>${esc(n.to)}</b></div>
-        ${n.st === "pend" ? `<button class="btn small okb" data-note-acc="${n.id}">✓ Applica</button>
-          <button class="btn small" data-note-rej="${n.id}">✕ Ignora</button>`
-          : `<span class="nst">${NST[n.st] || n.st}</span>`}</div>` : ""}
-    </div>`).join("") + `</div>`;
-}
-
-$("#rows").addEventListener("click", ev => {
+$("#sideNotes").addEventListener("click", ev => {
   const a = ev.target.closest("[data-acc]");
   const r = ev.target.closest("[data-rej]");
   const na = ev.target.closest("[data-note-acc]");
@@ -327,32 +264,50 @@ async function noteAct(noteId, move) {
   toast(move === "apply" ? "Proposta applicata." : "Proposta ignorata.");
 }
 
-/* ------------------------------------------------------------ integrazione */
+/* ------------------------------------------------------------ il paragrafo */
 
-function renderInteg() {
+const NST = { pend: "proposta", info: "risposta", app: "applicata", no: "ignorata" };
+
+function notesHtml() {
+  const list = (V.notes || []).filter(n => n.answer);
+  if (!list.length) return "";
+  return `<div class="sec"><div class="sec-h"><span>Domande</span><span class="sec-n">${list.length}</span></div>`
+    + list.slice().reverse().slice(0, 6).map(n => `<div class="nitem">
+      <div class="nq"><b>«${esc(n.selection)}»</b> ${esc(n.question || "")}</div>
+      <div class="na">${esc(n.answer)}</div>
+      ${n.from ? `<div class="npp"><div class="pt">${esc(n.from)} → <b>${esc(n.to)}</b></div>
+        ${n.st === "pend" ? `<button class="btn small okb" data-note-acc="${n.id}">✓ Applica</button>
+          <button class="btn small" data-note-rej="${n.id}">✕ Ignora</button>`
+          : `<span class="nst">${NST[n.st] || n.st}</span>`}</div>` : ""}
+    </div>`).join("") + `</div>`;
+}
+
+function renderSide() {
   const pill = $("#apPill");
   pill.textContent = STATUS[V.status] || "Vuoto";
   pill.className = `pill ${PILL[V.status] || "todo"}`;
 
+  $("#sideHint").innerHTML = asking
+    ? `<span class="dotp"></span>L’aiutante sta scrivendo…`
+    : V.open > 0
+      ? `<span class="dotp"></span>${V.open} ${V.open === 1 ? "proposta nel testo" : "proposte nel testo"}: punta una parte colorata.`
+      : V.text
+        ? "Nessuna proposta aperta. «Chiedi di nuovo» ne chiede altre."
+        : "Apri il paragrafo: l’aiutante scrive la prima versione.";
+
   const checks = V.checks || [];
-  $("#integBody").innerHTML = `
-    <div class="iprev ${V.handed ? "handed" : ""}">
-      <div class="ih">Cosa arriva all’editor</div>
-      <div class="it">${V.text ? previewHtml(V) : ""}</div>
-      <div class="if">${V.handed
-        ? "Consegnato al traduttore."
-        : "Anteprima con le sole scelte accettate."}</div>
-    </div>
-    ${checks.map(c => `<div class="icheck ${c.ok ? "ok" : "no"}"><i>${c.ok ? "✓" : "!"}</i>
-      <div><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></div></div>`).join("")}
-    <div class="istat">
-      <span>${V.open} ${V.open === 1 ? "aperta" : "aperte"}</span>
-      <span>${V.words} parole</span>
+  const bad = checks.filter(c => !c.ok);
+  $("#sideChecks").innerHTML = `<div class="sec">
+    <div class="sec-h"><span>Controlli</span><span class="sec-n">${bad.length ? `${bad.length} da guardare` : "tutto ok"}</span></div>
+    ${bad.map(c => `<div class="icheck no"><i>!</i><div><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></div></div>`).join("")
+    || `<div class="icheck ok"><i>✓</i><div><b>Nessun avviso</b><span>${checks.length} controlli a posto.</span></div></div>`}
     </div>`;
+
+  $("#sideNotes").innerHTML = notesHtml();
 
   const foot = $("#integFoot");
   if (V.approved) {
-    foot.innerHTML = `<span class="h2">Paragrafo approvato. La sequenza è finita.</span>`;
+    foot.innerHTML = `<span class="h2">Approvato. Puoi ancora correggere a mano.</span>`;
   } else if (V.handed) {
     foot.innerHTML = `<button class="btn small primary" id="approveBtn">✓ Approva il paragrafo</button>
       <button class="btn small" id="reopenBtn">Riapri le decisioni</button>`;
@@ -362,8 +317,8 @@ function renderInteg() {
     const block = V.open > 0;
     foot.innerHTML = `<button class="btn small primary" id="handoffBtn" ${block || !V.text ? "disabled" : ""}>✓ Passa all’editor</button>
       <span class="h2">${!V.text ? "Prima serve un testo."
-        : block ? "Prima chiudi i punti qui sopra."
-          : "Primo passo: il paragrafo esce dagli aiutanti."}</span>`;
+        : block ? "Prima decidi le proposte nel testo."
+          : "Poi approvi."}</span>`;
     if (!block && V.text) $("#handoffBtn").onclick = () => handoffAct("handoff");
   }
 }
@@ -371,12 +326,13 @@ function renderInteg() {
 /* ------------------------------------------------------------ scheda parola */
 
 function openPop(ids, anchor) {
-  const edits = ids.map(id => V.openEdits.find(e => e.id === id)).filter(Boolean);
+  const edits = ids.map(id => V.edits.find(e => e.id === id)).filter(Boolean);
   if (!edits.length) return;
+  const pend = edits.filter(e => e.st === "pend");
   const pop = $("#pop");
   pop.innerHTML = `<button class="px" aria-label="Chiudi">✕</button>
     <div class="ph"><i style="--c:${P.helpers.ai.color}"></i>${esc(P.helpers.ai.short)}
-      <span class="tag">${edits.length} ${edits.length === 1 ? "proposta" : "proposte"}</span></div>
+      <span class="tag">${pend.length ? `${pend.length} ${pend.length === 1 ? "proposta" : "proposte"}` : LABEL[edits[0].st]}</span></div>
     <div class="pw">«${esc(edits[0].from)}»</div>
     ${edits.map(e => `<div class="prop">
       <div class="av" style="--c:${P.helpers[e.h].color}">${P.helpers[e.h].sign}</div>
@@ -385,12 +341,13 @@ function openPop(ids, anchor) {
         <div class="pt">${esc(e.to)}</div>
         <div class="pw2">${esc(e.why || "")}</div>
         ${e.warn ? `<div class="warn">! ${esc(e.warn)}</div>` : ""}
-        <div class="pr">
+        ${e.st === "pend" ? `<div class="pr">
           <button class="btn small okb" data-acc="${e.id}" ${e.warn ? "disabled" : ""}>✓ Accetta</button>
           <button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>
-        </div>
+        </div>` : `<div class="pr"><span class="tag">${LABEL[e.st]}</span></div>`}
       </div></div>`).join("")}
     <div class="pf">Solo il tuo clic cambia il testo.</div>`;
+  pop.dataset.anchor = "1";
 
   pop.classList.add("on");
   const r = anchor.getBoundingClientRect();
@@ -689,10 +646,40 @@ $("#structBtn").onclick = openSheet;
 $("#shClose").onclick = closeSheet;
 $("#sheet").addEventListener("click", ev => { if (ev.target.id === "sheet") closeSheet(); });
 
+function spanTarget(el) {
+  const span = el.closest("[data-ids],[data-eid]");
+  if (!span) return null;
+  const ids = span.dataset.ids ? span.dataset.ids.split(",") : [span.dataset.eid];
+  return { span, ids };
+}
+
+// Punta una parte colorata: la proposta compare da sola.
 $("#apText").addEventListener("click", ev => {
-  const span = ev.target.closest("[data-ids]");
-  if (!span || !span.dataset.ids) return;
-  openPop(span.dataset.ids.split(","), span);
+  const t = spanTarget(ev.target);
+  if (t) openPop(t.ids, t.span);
+});
+
+let hoverTimer = 0;
+
+$("#apText").addEventListener("mouseover", ev => {
+  const t = spanTarget(ev.target);
+  if (!t) return;
+  clearTimeout(hoverTimer);
+  openPop(t.ids, t.span);
+});
+
+$("#apText").addEventListener("mouseout", ev => {
+  const t = spanTarget(ev.target);
+  if (!t) return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => {
+    if (!$("#pop").matches(":hover")) closePop();
+  }, 350);
+});
+
+$("#pop").addEventListener("mouseenter", () => clearTimeout(hoverTimer));
+$("#pop").addEventListener("mouseleave", () => {
+  hoverTimer = setTimeout(closePop, 250);
 });
 
 $("#apText").addEventListener("input", () => {

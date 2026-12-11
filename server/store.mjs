@@ -121,7 +121,8 @@ export function render(e) {
 
   const text = parts.map(p => p.t).join("");
   const src = [];
-  for (const p of parts) for (let i = 0; i < p.t.length; i++) src.push(p.src || null);
+  const eid = [];
+  for (const p of parts) for (let i = 0; i < p.t.length; i++) { src.push(p.src || null); eid.push(p.editId || null); }
 
   // Firme: pezzi toccati a mano restano colorati anche dopo una correzione.
   for (const s of (e.sig || [])) {
@@ -151,9 +152,10 @@ export function render(e) {
   while (i < text.length) {
     let j = i + 1;
     const same = (a, b) => (a ? a.ids.join() : "") === (b ? b.ids.join() : "");
-    while (j < text.length && src[j] === src[i] && same(pend[j], pend[i])) j++;
+    while (j < text.length && src[j] === src[i] && same(pend[j], pend[i]) && eid[j] === eid[i]) j++;
     const seg = { t: text.slice(i, j) };
     if (src[i]) seg.src = src[i];
+    if (eid[i]) seg.editId = eid[i];
     if (pend[i]) { seg.pend = true; seg.ids = pend[i].ids; }
     segs.push(seg);
     i = j;

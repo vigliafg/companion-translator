@@ -34,6 +34,14 @@ Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
   salva la risposta in `e.notes`. Se c'è una proposta di sostituzione, la
   applichi con «Applica»: il testo cambia solo su quel clic. Storia delle
   domande: riga dell'aiutante, ultime 6.
+- **Un pannello solo.** «Chi aiuta» e «Integrazione» non ci sono più. A
+  destra c'è **Il paragrafo**: stato, proposte aperte, controlli che segnalano,
+  domande salvate, e i due pulsanti della sequenza. Le proposte non sono più
+  elencate in colonna: stanno nel testo.
+- **La proposta arriva dal testo.** Le parti colorate portano il puntatore:
+  passi il mouse su una parte e la proposta compare in una finestra, con
+  «Accetta» e «Rifiuta». Sulle parti già accettate la finestra dice
+  «accettata» e non ha pulsanti. Il clic funziona ancora.
 - **Il flusso, adesso.** Scegli il paragrafo → l'aiutante parte da solo
   (prima versione se è vuoto, altrimenti modifiche) → clicchi le proposte e
   decidi → «Passa all'editor» → «Approva il paragrafo».
