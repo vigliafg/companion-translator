@@ -43,6 +43,12 @@ Proponi al massimo 4 modifiche. Ognuna sostituisce una stringa ESATTA del testo 
 copiata lettera per lettera. Non inventare stringhe. Non mettere puntini di sospensione
 né virgolette attorno alle stringhe.
 
+La frase italiana deve restare corretta dopo la modifica. Rileggi la frase intera:
+concordanze, articoli, preposizioni e verbi devono reggere. Non togliere un verbo o una
+parola necessaria. Esempio da non fare: «molto stanca di stare seduta» -> «molto stanca
+di seduta». Se la stringa da sostituire comincia con un infinito (stare, sedere, andare),
+anche la sostituzione deve cominciare con un infinito o con un nome.
+
 Per le citazioni e le battute usa solo le virgolette caporali « e ». Non usare mai
 le virgolette dritte ("). Ogni citazione che apri la chiudi nello stesso paragrafo.
 La virgola e il punto e virgola vanno fuori dalla citazione: «Non lo so», disse.

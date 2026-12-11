@@ -24,6 +24,11 @@ Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
   I titoli con stile Word diventano titoli; gli altri blocchi restano testo e
   l'analisi IA cerca i titoli non formattati. Limite 25 MB. Niente `.doc`
   vecchio, niente `.odt`.
+- **Guardia grammaticale.** Il server rifiuta le modifiche che rompono la
+  frase: se la stringa sostituita comincia con un infinito e la proposta lo
+  toglie dopo una preposizione, l'edit prende un avviso e il clic su Accetta
+  risponde 409. Il testo non cambia. È una rete limitata: non è un correttore
+  grammaticale completo, la frase va sempre riletta.
 - **Copie di sicurezza.** Prima di sostituire il documento (import o
   «Apri Alice») il server salva documento e stato in `data/backups/`, ultime 15
   copie. La cartella non è versionata. Se ci sono paragrafi approvati, la

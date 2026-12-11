@@ -272,8 +272,9 @@ function item(e) {
   return `<div class="pitem ${e.st === "acc" ? "ok" : e.st === "rej" || e.st === "sup" ? "no" : ""}">
     <div class="pt"><b>${esc(e.from)}</b> → <b>${esc(e.to)}</b></div>
     <div class="pw2"><span class="tag">${KIND[e.kind] || "idiomatico"}</span> ${esc(e.why || "")}</div>
+    ${e.warn ? `<div class="warn">! ${esc(e.warn)}</div>` : ""}
     <div class="pr">${e.st === "pend"
-      ? `<button class="btn small okb" data-acc="${e.id}">✓ Accetta</button><button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>`
+      ? `<button class="btn small okb" data-acc="${e.id}" ${e.warn ? "disabled" : ""}>✓ Accetta</button><button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>`
       : `<span class="tag">${LABEL[e.st]}</span>`}</div>
   </div>`;
 }
@@ -342,8 +343,9 @@ function openPop(ids, anchor) {
         <div class="pn">${esc(P.helpers[e.h].name)} <span class="tag">${KIND[e.kind] || "idiomatico"}</span></div>
         <div class="pt">${esc(e.to)}</div>
         <div class="pw2">${esc(e.why || "")}</div>
+        ${e.warn ? `<div class="warn">! ${esc(e.warn)}</div>` : ""}
         <div class="pr">
-          <button class="btn small okb" data-acc="${e.id}">✓ Accetta</button>
+          <button class="btn small okb" data-acc="${e.id}" ${e.warn ? "disabled" : ""}>✓ Accetta</button>
           <button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>
         </div>
       </div></div>`).join("")}

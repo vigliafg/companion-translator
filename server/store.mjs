@@ -165,8 +165,8 @@ export function view(id, checksFor) {
     open,
     manual: e.manual,
     where: where.get(Number(id)) || null,
-    edits: e.edits.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, st: x.st })),
-    openEdits: live.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why })),
+    edits: e.edits.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null, st: x.st })),
+    openEdits: live.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null })),
     handed: e.handed,
     approved: e.approved,
     checks: checksFor ? checksFor(e, p, text, open, doc.glossary || []) : [],
@@ -250,6 +250,24 @@ function clean(s) {
 
 const KINDS = ["letterale", "idiomatico", "voce"];
 
+/* Guardia grammaticale: ferma le modifiche che rompono la frase.
+ * Esempio vero: «molto stanca di stare seduta» -> «molto stanca di seduta». */
+const NEEDS_VERB = new Set(["di", "a", "da", "in", "con", "su", "per", "tra", "fra", "senza", "che", "prima", "dopo", "nel", "al", "del", "della", "dello"]);
+const INFINITIVE = /^[a-zà-ù]+(?:are|ere|ire|rre)\b/i;
+const DANGLING = /(?:^|\s)(di|a|da|in|con|su|per|tra|fra|che|e|o|ma|il|la|lo|gli|le|un|una)$/i;
+
+export function guardEdit(base, from, to) {
+  const i = base.indexOf(from);
+  const prev = (base.slice(0, Math.max(0, i)).trimEnd().match(/([\p{L}]+)$/u) || [])[1] || "";
+  if (INFINITIVE.test(from) && !INFINITIVE.test(to) && NEEDS_VERB.has(prev.toLowerCase())) {
+    return `Dopo «${prev}» serve un verbo: la frase resterebbe senza. Tieni l’infinito nella proposta.`;
+  }
+  if (DANGLING.test(to.trim())) {
+    return "La proposta finisce con una parola che ha bisogno di seguito.";
+  }
+  return null;
+}
+
 const stripOuter = s => String(s || "").trim().replace(/^«\s*/, "").replace(/\s*»$/, "").trim();
 
 /** Il modello a volte mette le virgolette attorno alla stringa. Cerco la stringa
@@ -285,7 +303,8 @@ export function suggestionsMerged(id, out) {
       from: hit.text,
       to,
       why: String(italianQuotes(raw.why) || "").slice(0, 240),
-      kind: KINDS.includes(raw.kind) ? raw.kind : "idiomatico"
+      kind: KINDS.includes(raw.kind) ? raw.kind : "idiomatico",
+      warn: guardEdit(e.base, hit.text, to)
     });
   }
 
@@ -296,6 +315,7 @@ export function suggestionsMerged(id, out) {
     from: x.from,
     to: x.to,
     why: x.why,
+    warn: x.warn || null,
     st: "pend"
   }));
 
@@ -310,6 +330,7 @@ export function decide(id, editId, action) {
   if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
   if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
   if (action === "accept") {
+    if (ed.warn) throw httpError(409, ed.warn);
     ed.st = "acc";
     const { text } = render(e);
     const start = text.indexOf(ed.to);
