@@ -48,6 +48,12 @@ Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
   L'aiutante non riparte se c'è una proposta aperta o se ha già lavorato su
   quel testo: il server risponde `skipped: true` in pochi millisecondi e non
   chiama il modello. «Chiedi di nuovo» manda `force: true`.
+- **Guardia sulla prima versione.** Prima di salvare la prima versione il
+  server controlla che sia davvero una traduzione: se ripete una parte
+  dell'inglese, se è troppo corta (meno della metà delle parole
+  dell'originale) o se è tutta in inglese, la scarta. L'aiutante riprova una
+  volta con un avviso; se sbaglia di nuovo la risposta è 502 con il motivo e il
+  paragrafo resta vuoto. «Chiedi di nuovo» fa un altro tentativo.
 - **Guardia grammaticale.** Il server rifiuta le modifiche che rompono la
   frase: se la stringa sostituita comincia con un infinito e la proposta lo
   toglie dopo una preposizione, l'edit prende un avviso e il clic su Accetta

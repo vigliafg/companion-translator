@@ -199,6 +199,7 @@ function renderCenter() {
   $("#srcMeta").textContent = `par. ${V.id} · ${srcBlock.trim().split(/\s+/).filter(Boolean).length} parole`;
   $("#srcWhere").textContent = p ? [p.chapter, p.sub].filter(Boolean).join(" › ") : "";
   $("#apMeta").textContent = `${V.words} parole${V.manual ? " · toccato da te" : ""}`;
+  $("#apLabel").textContent = V.approved ? "Traduzione approvata" : "Traduzione";
 
   const ap = $("#apText");
   ap.innerHTML = V.text ? segsHtml(V) : "";

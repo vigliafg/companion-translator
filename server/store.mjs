@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { structureOf, paragraphsOf, candidatesOf, splitText } from "./document.mjs";
-import { italianQuotes } from "./text.mjs";
+import { italianQuotes, firstVersionProblem } from "./text.mjs";
 import { docxParagraphs } from "./docx.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -306,7 +306,9 @@ export function shouldAsk(id) {
 export function suggestionsMerged(id, out) {
   const e = entry(id);
   const fresh = italianQuotes(String(out.text || "").trim());
-  if (fresh && !e.base.trim()) {
+  if (!e.base.trim()) {
+    const bad = firstVersionProblem(byId.get(Number(e.id))?.source || "", fresh);
+    if (bad) throw httpError(502, `L’aiutante non ha tradotto il paragrafo. ${bad} Riprova con «Chiedi di nuovo».`);
     e.base = fresh;
     e.manual = false;
   }

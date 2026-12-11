@@ -14,6 +14,10 @@ Nessun modello scrive nel testo senza un clic del traduttore.
   paragrafo è vuoto scrive la prima versione, altrimenti propone le modifiche.
   Non riparte se c'è già una proposta aperta o se ha già lavorato su quel
   testo. «Chiedi di nuovo» forza una nuova chiamata.
+- **La prima versione deve essere italiana.** Se il modello ripete l'inglese,
+  scrive meno della metà delle parole o risponde tutto in inglese, il server la
+  scarta, fa riprovare l'aiutante una volta e, se sbaglia ancora, avvisa e
+  lascia il paragrafo vuoto.
 - Il clic su una parola sottolineata apre la proposta: accetti o rifiuti. Solo
   il clic del traduttore cambia il testo.
 - Il testo si corregge anche a mano, dopo la consegna e dopo l'approvazione: si

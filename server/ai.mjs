@@ -1,5 +1,5 @@
 import { demoFor } from "./store.mjs";
-import { italianQuotes, fixEdits } from "./text.mjs";
+import { italianQuotes, fixEdits, firstVersionProblem } from "./text.mjs";
 
 const ws = s => String(s || "").trim();
 
@@ -72,12 +72,31 @@ export async function runHelpers({ id, source, base, glossary = [] }) {
     }
     return { text: base ? "" : d.text, edits: d.edits || [], provider: "demo" };
   }
-  const out = await callJSON(helperPrompt(source, base, glossary), c);
-  return {
-    text: italianQuotes(ws(out.text)),
-    edits: fixEdits(out.edits),
-    provider: c.model
-  };
+  const prompt = helperPrompt(source, base, glossary);
+  const out = await callJSON(prompt, c);
+  const text = italianQuotes(ws(out.text));
+
+  if (base.trim()) return { text, edits: fixEdits(out.edits), provider: c.model };
+
+  // Prima versione: se non è una traduzione vera, la chiedo di nuovo una volta.
+  const bad = firstVersionProblem(source, text);
+  if (!bad) return { text, edits: fixEdits(out.edits), provider: c.model };
+
+  const retry = `${prompt}
+
+ATTENZIONE: il tentativo precedente non andava bene. ${bad}
+Riscrivi ora TUTTO il paragrafo in italiano, frase per frase. Non copiare l’inglese.
+Non lasciare parole inglesi, salvo i nomi propri.`;
+  const again = await callJSON(retry, c);
+  const text2 = italianQuotes(ws(again.text));
+  const bad2 = firstVersionProblem(source, text2);
+  if (bad2) {
+    throw Object.assign(
+      new Error(`L’aiutante non ha tradotto il paragrafo. ${bad2} Riprova con «Chiedi di nuovo».`),
+      { status: 502 }
+    );
+  }
+  return { text: text2, edits: fixEdits(again.edits), provider: c.model };
 }
 
 /* ------------------------------------------------------ domande su una parte */
