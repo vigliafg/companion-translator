@@ -73,8 +73,10 @@ seguente) e segna i blocchi che possono essere un titolo. L'IA sceglie solo
 quali sono titoli e di che livello: il testo non viene mai riscritto.
 Poi correggi a mano: livello, blocco di testo, esclusione di indici e note.
 
-Funziona con testo incollato o file `.txt` e `.md`. Il `.docx` diretto non è
-ancora letto.
+Funziona con testo incollato, file `.txt` e `.md`, e file `.docx` caricato dal
+pannello. Il `.docx` si legge senza dipendenze npm: uno zip aperto con
+`node:zlib`. I titoli veri di Word valgono subito; quelli scritti senza stile
+li trova l'analisi IA.
 
 Prima di sostituire il documento il server salva una copia di documento e stato
 in `data/backups/` (le ultime 15 copie). Se ci sono paragrafi approvati,

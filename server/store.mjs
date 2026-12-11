@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { structureOf, paragraphsOf, candidatesOf, splitText } from "./document.mjs";
 import { italianQuotes } from "./text.mjs";
+import { docxParagraphs } from "./docx.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DATA = path.join(ROOT, "data");
@@ -445,12 +446,10 @@ function guardApproved() {
   throw err;
 }
 
-export function importDocument({ name, text, force = false }) {
-  const blocks = splitText(text);
-  if (!blocks.length) throw httpError(400, "Il testo è vuoto.");
+function replaceDocument({ name, blocks, why, force }) {
   if (blocks.length > 3000) throw httpError(400, "Il testo è troppo lungo: massimo 3000 blocchi.");
   if (!force) guardApproved();
-  const backup = backupCurrent("import");
+  const backup = backupCurrent(why);
   doc = {
     title: String(name || "Documento importato").slice(0, 120),
     name: String(name || "").slice(0, 120),
@@ -465,6 +464,23 @@ export function importDocument({ name, text, force = false }) {
   persistDoc();
   persist();
   return { ...documentInfo(), backup };
+}
+
+export function importDocument({ name, text, force = false }) {
+  const blocks = splitText(text);
+  if (!blocks.length) throw httpError(400, "Il testo è vuoto.");
+  return replaceDocument({ name, blocks, why: "import", force });
+}
+
+/** Importa un .docx. I titoli veri di Word diventano titoli; gli altri blocchi
+ *  restano testo e l'analisi IA cerca i titoli non formattati. */
+export function importDocx({ name, buffer, force = false }) {
+  const paras = docxParagraphs(buffer);
+  let id = 1;
+  const blocks = paras.map(p => (p.level
+    ? { id: id++, kind: "heading", level: p.level, text: p.text }
+    : { id: id++, kind: "text", source: p.text }));
+  return replaceDocument({ name, blocks, why: "docx", force });
 }
 
 export function applyHeadings(headings) {

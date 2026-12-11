@@ -258,6 +258,8 @@ button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
 .blk.h .t{font-weight:650;color:var(--ink)}
 .blk.skip{opacity:.5}
 .sel{font-size:10.5px;padding:2px 4px;border:1px solid var(--line-2);border-radius:6px;background:var(--card)}
+.btn.file{cursor:pointer}
+.btn.file:hover{border-color:var(--faint);background:#fff}
 
 @media(max-width:900px){
   .sheet{padding:8px}

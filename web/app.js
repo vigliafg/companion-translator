@@ -468,10 +468,11 @@ function renderSheet() {
       <textarea class="ta" id="shText" placeholder="Incolla qui il testo. Ogni paragrafo è separato da una riga vuota."></textarea>
       <div class="sh-row">
         <button class="btn primary" id="shImport">Importa</button>
+        <label class="btn file">Carica un .docx<input type="file" id="shFile" accept=".docx" hidden></label>
         <button class="btn" id="shAnalyze">Prepara la struttura con l’IA</button>
         <button class="btn" id="shSample">Apri Alice</button>
       </div>
-      <div class="sh-note">L’IA sceglie solo quali righe sono titoli. Il testo non viene riscritto.</div>
+      <div class="sh-note">Il .docx si legge senza copiare e incollare; i titoli veri di Word valgono subito. L’IA sceglie solo quali righe sono titoli, il testo non viene riscritto.</div>
     </section>
     <section class="sh-sec">
       <div class="sh-lbl">Struttura attuale</div>
@@ -481,6 +482,7 @@ function renderSheet() {
   $("#shImport").onclick = doImport;
   $("#shAnalyze").onclick = doAnalyze;
   $("#shSample").onclick = () => doSample();
+  $("#shFile").onchange = uploadDocx;
 
   $("#shBody").querySelectorAll("[data-lvl]").forEach(sel => {
     sel.onchange = async () => {
@@ -516,6 +518,65 @@ async function doImport() {
   if (!text) { toast("Incolla un testo."); return; }
   if (!confirm("Il testo nuovo sostituisce quello aperto e azzera lo stato dei paragrafi.\nPrima salvo una copia in data/backups. Continuo?")) return;
   await runImport(name, text, false);
+}
+
+/* ------------------------------------------------------------ .docx */
+
+async function uploadDocx() {
+  const input = $("#shFile");
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/\.docx$/i.test(file.name)) {
+    toast("Serve un file .docx di Word.");
+    input.value = "";
+    return;
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    toast("Il file è troppo grande: massimo 25 MB.");
+    input.value = "";
+    return;
+  }
+  if (!confirm(`Carico «${file.name}»: sostituisce il documento aperto e azzera lo stato dei paragrafi.\nPrima salvo una copia in data/backups. Continuo?`)) {
+    input.value = "";
+    return;
+  }
+  await sendDocx(file, false);
+}
+
+async function sendDocx(file, force) {
+  const name = file.name.replace(/\.docx$/i, "");
+  const url = `/api/document/docx?name=${encodeURIComponent(name)}${force ? "&force=1" : ""}`;
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+      body: file
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(d.error || "Errore del server.");
+      err.code = d.code || null;
+      throw err;
+    }
+    sh = d;
+    renderSheet();
+    await refresh();
+    const id = firstParagraph(sh.tree);
+    if (id !== null) await select(id);
+    toast(`${sh.document.blocks.length} blocchi da «${file.name}». Copia in ${sh.backup || "non salvata"}.`);
+  } catch (e) {
+    if (e.code === "approved" && !force) {
+      if (!confirm(`${e.message}\n\nLa copia la salvo prima di sostituire. Vuoi andare avanti?`)) {
+        $("#shFile").value = "";
+        return;
+      }
+      return sendDocx(file, true);
+    }
+    toast(e.message);
+  } finally {
+    const input = $("#shFile");
+    if (input) input.value = "";
+  }
 }
 
 async function runImport(name, text, force) {

@@ -44,6 +44,24 @@ const send = (res, code, data) => {
 
 const view = id => store.view(id, checksFor);
 
+function rawBody(req, max = 25 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", c => {
+      size += c.length;
+      if (size > max) {
+        reject(Object.assign(new Error("Il file è troppo grande: massimo 25 MB."), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
 function body(req) {
   return new Promise((resolve, reject) => {
     let raw = "";
@@ -73,6 +91,16 @@ async function api(req, res, parts) {
   if (parts[1] === "document") {
     const what = parts[2];
     if (!what && method === "GET") return send(res, 200, store.documentInfo());
+    if (what === "docx" && method === "POST") {
+      const q = new URL(req.url, "http://localhost").searchParams;
+      const buf = await rawBody(req);
+      const out = store.importDocx({
+        name: q.get("name") || "Documento .docx",
+        buffer: buf,
+        force: q.get("force") === "1"
+      });
+      return send(res, 200, out);
+    }
     if (what === "import" && method === "POST") {
       const { name, text, force } = await body(req);
       return send(res, 200, store.importDocument({ name, text, force: force === true }));

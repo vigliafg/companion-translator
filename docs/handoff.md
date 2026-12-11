@@ -19,6 +19,11 @@ Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
   Struttura apre il pannello di importazione: incolli il testo, il codice lo
   spezza in blocchi e segna i candidati titolo, l'IA dice quali sono titoli e
   di che livello. Il testo non viene mai riscritto.
+- **Lettera del `.docx`.** Il pannello Struttura accetta un file `.docx`.
+  `server/docx.mjs` apre lo zip con `node:zlib` e legge `word/document.xml`.
+  I titoli con stile Word diventano titoli; gli altri blocchi restano testo e
+  l'analisi IA cerca i titoli non formattati. Limite 25 MB. Niente `.doc`
+  vecchio, niente `.odt`.
 - **Copie di sicurezza.** Prima di sostituire il documento (import o
   «Apri Alice») il server salva documento e stato in `data/backups/`, ultime 15
   copie. La cartella non è versionata. Se ci sono paragrafi approvati, la
