@@ -1,192 +1,189 @@
 # Handoff — Companion Translator
 
-Data: 10 dicembre 2026. Versione: 0.1.0.
-Ultimo commit: `bd6c765` su `main` di `vigliafg/companion-translator`.
+Data: 12 dicembre 2026. Versione: 0.1.0.
+Repository: `vigliafg/companion-translator`, branch `main`.
+Questo documento descrive lo stato attuale. Le note delle versioni precedenti
+restano nella storia di git (`git log docs/handoff.md`).
 
-## 0. Ultima modifica: un aiutante solo e la struttura
+## 1. Cos'è
 
-Data: 11 dicembre 2026. Commit di riferimento: quello di questa modifica.
+Un'app web in italiano che assiste un traduttore umano. L'aiutante propone, il
+traduttore decide. Solo il clic del traduttore cambia il testo, con una sola
+eccezione: nella chat l'aiutante applica la modifica chiesta e il traduttore ha
+«Annulla». La chat non tocca un paragrafo approvato: lì le modifiche diventano
+proposte aperte.
 
-- **Un aiutante solo.** Al posto di Voce, Terminologo, Lettore e Scrittore c'è
-  l'**Aiutante**. Una chiamata: scrive la prima versione se il paragrafo è
-  vuoto, poi propone fino a 4 modifiche etichettate `letterale`,
-  `idiomatico` o `voce`. Un solo colore, un solo badge.
-- **Il glossario non è più un aiutante.** Resta una regola nel prompt e un
-  controllo che segnala.
-- **La riscrittura del paragrafo intero non c'è più** (il vecchio Scrittore).
-- **Nuova sezione Struttura.** La colonna di sinistra è un albero
-  capitoli → sottocapitoli → paragrafi con i contatori per ramo. Il pulsante
-  Struttura apre il pannello di importazione: incolli il testo, il codice lo
-  spezza in blocchi e segna i candidati titolo, l'IA dice quali sono titoli e
-  di che livello. Il testo non viene mai riscritto.
-- **Lettera del `.docx`.** Il pannello Struttura accetta un file `.docx`.
-  `server/docx.mjs` apre lo zip con `node:zlib` e legge `word/document.xml`.
-  I titoli con stile Word diventano titoli; gli altri blocchi restano testo e
-  l'analisi IA cerca i titoli non formattati. Limite 25 MB. Niente `.doc`
-  vecchio, niente `.odt`.
-- **Correzione a mano su tutto.** Puoi scrivere nel paragrafo anche dopo la
-  consegna e l'approvazione: il testo si salva quando esci dalla casella e lo
-  stato non cambia. Le parti già toccate restano colorate (`e.sig`) finché il
-  testo c'è.
-- **Domande su una parte.** Selezioni un pezzo di originale o di traduzione:
-  si apre la barra «Chiedi su questa parte». La domanda è facoltativa. Il
-  server chiama `askAbout` in `server/ai.mjs` (una chiamata, max 4 frasi) e
-  salva la risposta in `e.notes`. Se c'è una proposta di sostituzione, la
-  applichi con «Applica»: il testo cambia solo su quel clic. Storia delle
-  domande: riga dell'aiutante, ultime 6.
-- **Un pannello solo.** «Chi aiuta» e «Integrazione» non ci sono più. A
-  destra c'è **Il paragrafo**: stato, proposte aperte, controlli che segnalano,
-  domande salvate, e i due pulsanti della sequenza. Le proposte non sono più
-  elencate in colonna: stanno nel testo.
-- **La proposta arriva dal testo.** Le parti colorate portano il puntatore:
-  passi il mouse su una parte e la proposta compare in una finestra, con
-  «Accetta» e «Rifiuta». Sulle parti già accettate la finestra dice
-  «accettata» e non ha pulsanti. Il clic funziona ancora.
-- **Il flusso, adesso.** Scegli il paragrafo → l'aiutante parte da solo
-  (prima versione se è vuoto, altrimenti modifiche) → clicchi le proposte e
-  decidi → «Passa all'editor» → «Approva il paragrafo».
-  L'aiutante non riparte se c'è una proposta aperta o se ha già lavorato su
-  quel testo: il server risponde `skipped: true` in pochi millisecondi e non
-  chiama il modello. «Chiedi di nuovo» manda `force: true`.
-- **Guardia sulla prima versione.** Prima di salvare la prima versione il
-  server controlla che sia davvero una traduzione: se ripete una parte
-  dell'inglese, se è troppo corta (meno della metà delle parole
-  dell'originale) o se è tutta in inglese, la scarta. L'aiutante riprova una
-  volta con un avviso; se sbaglia di nuovo la risposta è 502 con il motivo e il
-  paragrafo resta vuoto. «Chiedi di nuovo» fa un altro tentativo.
-- **Guardia grammaticale.** Il server rifiuta le modifiche che rompono la
-  frase: se la stringa sostituita comincia con un infinito e la proposta lo
-  toglie dopo una preposizione, l'edit prende un avviso e il clic su Accetta
-  risponde 409. Il testo non cambia. È una rete limitata: non è un correttore
-  grammaticale completo, la frase va sempre riletta.
-- **Copie di sicurezza.** Prima di sostituire il documento (import o
-  «Apri Alice») il server salva documento e stato in `data/backups/`, ultime 15
-  copie. La cartella non è versionata. Se ci sono paragrafi approvati, la
-  sostituzione si ferma con un avviso e serve una conferma esplicita.
-  Il ripristino non è automatico: la copia è un file JSON da leggere a mano.
-- **Id stabili.** L'id di un paragrafo è l'id del suo blocco. Se più avanti
-  aggiungi un titolo, il lavoro già fatto resta attaccato al suo paragrafo.
-- Testo di esempio: Alice divisa in 4 capitoli e 6 sottocapitoli, 8 paragrafi.
-  I paragrafi 3, 4 e 5 hanno dati demo per `AI_PROVIDER=stub`.
+Il lavoro di un paragrafo passa da: prima versione → proposte → decisioni →
+«Passa all'editor» → «Approva il paragrafo». Dopo l'approvazione si può ancora
+riaprire il paragrafo e annullare una decisione.
 
-Prova fatta: analisi di un testo di 6 blocchi con 3 titoli veri. L'IA ha
-riconosciuto tutti e tre in 1,6 secondi. Generazione dell'aiutante su due
-paragrafi: 1,8 e 2,7 secondi, 2 proposte ciascuno.
+## 2. Dove siamo
 
-## 1. Dove siamo
+L'app funziona con un modello vero (OpenRouter, `openai/gpt-4o-mini`) e con il
+provider demo. Le due prove automatiche passano:
 
-L'app funziona con un modello vero (OpenRouter, `openai/gpt-4o-mini`). Il
-traduttore sceglie un paragrafo, chiede le proposte, decide parola per parola,
-controlla l'anteprima, consegna e approva.
+- `npm test` → **40/40** (`test/store.test.mjs`, il server).
+- `npm run test:e2e` → **23/23** (`test/app.e2e.mjs`, l'interfaccia vera in
+  Chrome headless).
 
-Provati end-to-end i paragrafi 4, 7 e 8 di Alice. Il paragrafo 6 è in bozza.
-Lo stato di lavoro sta in `data/state.json`: è su questa macchina e non è
-versionato.
+La suite end-to-end copre approva, annulla, ripeti, riapri dopo l'approvazione
+e annulla la decisione. Lavora su una copia di `server/`, `web/` e `data/` in
+`/tmp`, su una porta separata (8799) e con il provider demo: il libro vero non
+viene toccato.
 
-## 2. Avvio in cinque minuti
+Stato del libro su questa macchina (`data/state.json`, non versionato):
+paragrafo 1 approvato, nessuna regola del libro. Il server tiene lo stato in
+memoria: **fermalo prima di modificare `data/state.json` a mano.**
+
+## 3. Avvio
 
 ```bash
-cd companion-translator
-cp .env.example .env      # se non c'è già
-npm start                 # http://127.0.0.1:8787
+cd companion-translatator      # attenzione: con la doppia "t"
+npm install                     # una volta: serve solo alla prova E2E
+npm start                       # http://127.0.0.1:8787
 ```
 
-`.env` deve contenere la chiave:
+`.env` (non versionato) deve contenere:
 
 ```env
-OPENAI_API_KEY=sk-or-v1-...
+OPENAI_API_KEY=...
 OPENAI_BASE_URL=https://openrouter.ai/api/v1
 OPENAI_MODEL=openai/gpt-4o-mini
 PORT=8787
 ```
 
-La chiave è anche in `~/openr.txt` (fuori dal repository). Non mettere mai la
-chiave nel codice, nei commit o nel browser.
-
 Demo senza rete e senza chiave: `AI_PROVIDER=stub npm start`. I paragrafi 3, 4
-e 5 hanno proposte demo.
+e 5 hanno proposte pronte.
 
-## 3. Come è fatto
+### Trappole dell'ambiente
+
+- Nel filesystem esistono **due cartelle**: `companion-translatator` (quella
+  vera, con `.env`) e `companion-translator` (copia vecchia). Lavorare sempre
+  nella prima.
+- La shell esporta `PORT=0`. Un avvio nella cartella sbagliata stampa
+  `http://127.0.0.1:0 · provider: stub`.
+- Non usare `pkill -f "node server/index.mjs"`: fermare il server con il suo PID.
+- `.env`, `data/state.json`, `data/document.json` e `data/backups/` non sono
+  versionati. Non mettere mai la chiave nel codice, nei commit o nel browser.
+
+## 4. Come è fatto
 
 ```
-server/index.mjs   server HTTP, API, file statici, lettura del .env
-server/store.mjs   stato, testo, conflitti, consegna, approvazione
-server/ai.mjs      quattro prompt e chiamata al provider
-server/checks.mjs  controlli: decisioni, glossario, ripetizioni, lunghezza
-web/               interfaccia a quattro colonne (index.html, app.js, style.css)
-data/project.json  8 paragrafi di Alice, glossario, dati demo
-data/state.json    stato di lavoro, non versionato
-mockup/            mockup HTML della prima fase, solo riferimento
-docs/piano.md      piano tecnico
+server/index.mjs     server HTTP, API, file statici, lettura del .env
+server/store.mjs     stato, testo, cronologia, proposte, consegna, approvazione
+server/ai.mjs        prompt e chiamate al modello (prima versione, proposte, domande, chat)
+server/checks.mjs    controlli: glossario, ripetizioni, lunghezza
+server/document.mjs  blocchi, candidati titolo, albero dei capitoli
+server/docx.mjs      lettura .docx con node:zlib, senza dipendenze
+server/text.mjs      citazioni con « », pulizia delle stringhe
+web/                 interfaccia: index.html, app.js, style.css
+data/project.json    testo di partenza (Alice), glossario, dati demo
+test/                store.test.mjs (server), app.e2e.mjs (interfaccia)
+mockup/              mockup HTML della prima fase, solo riferimento
+docs/piano.md        piano tecnico
 ```
 
-Nessuna dipendenza npm. Node 20 o più nuovo.
+L'app non ha dipendenze di runtime. L'unica devDependency è `playwright-core`,
+usata dalla prova end-to-end con il Chrome di sistema (`/usr/bin/google-chrome`,
+modificabile con `CHROME_PATH`).
 
-## 4. Regole di prodotto, da non rompere
+## 5. Scelte importanti (da non rompere)
 
-- Il centro sono l'originale e il testo approvato.
-- Solo il clic del traduttore cambia il testo.
-- La Voce dell'autore scrive per prima. Poi Terminologo, Lettore e Scrittore
-  ricevono il suo testo e propongono.
-- Ogni aiutante lascia un colore: Voce viola, Terminologo verde, Lettore blu,
-  Scrittore terracotta.
-- Una parola con due aiutanti ha un badge con il numero. Il clic apre le icone.
-  Accettarne una rende «superata» l'altra.
-- Una sequenza sola: prima **Passa all'editor**, poi **Approva il paragrafo**.
-  Un pulsante per volta.
-- Lo stato sta in un punto solo: la pillola della testata Integrazione
-  (`Vuoto`, `Bozza`, `Pronto`, `Consegnato`, `Approvato`).
-- L'anteprima di integrazione è testo pulito, senza pallini. I numeri restano
-  nel testo di lavoro.
-- I controlli segnalano e non scrivono.
-- La modifica a mano chiude le proposte aperte del paragrafo.
+- **Il centro sono l'originale e il testo tradotto.** Nessun modello scrive nel
+  testo senza un clic, salvo la chat (con «Annulla»).
+- **Cronologia per paragrafo.** Ogni paragrafo tiene `history` e `future`
+  (massimo 20 voci). Una voce è `{at, who, what, snap}`; `snap` è lo stato
+  completo prima del cambio. `undo(id)` e `redo(id)` spostano lo stato fra i
+  due elenchi. Il Registro nel pannello destro mostra le ultime 8 azioni, con
+  chi e a che ora, e un «↶» per tornare a prima di quell'azione.
+- **Decidere su un paragrafo approvato lo riapre.** `decide()` e `decideAll()`
+  accettano `approved`: la voce di cronologia è «decidi un paragrafo approvato»
+  e il paragrafo torna `approved=false, handed=false` **nella stessa azione**,
+  così un solo «Annulla» rimette testo e approvazione. La chat offre anche
+  «↺ Riapri e decidi» (`POST /reopen`): riapre prima, decide dopo.
+- **Una decisione non è definitiva.** `decide(id, editId, "undo")` rimette la
+  proposta in attesa. Nella scheda della proposta decisa c'è «↶ Annulla la
+  decisione» (`data-undecide`).
+- **Le modifiche accettate si fondono nella base.** `compact(e)` chiama
+  `absorb()` e mette `e.base` al testo mostrato, ma solo quando non resta
+  nessuna proposta aperta. Serve perché una nuova proposta può toccare un pezzo
+  già cambiato: senza la fusione la proposta diventava «superata» in silenzio.
+- **Niente prima versione automatica.** Aprire un paragrafo non cambia niente.
+  Il paragrafo vuoto mostra «✎ Scrivi la prima versione».
+- **La prima versione deve essere italiana.** Il server la scarta se ripete
+  l'inglese, se è meno della metà delle parole o se è tutta in inglese.
+  L'aiutante riprova una volta, poi avvisa e lascia il paragrafo vuoto.
+- **Regole del libro.** Stanno in `doc.rules`; vanno in ogni prompt. Una regola
+  eliminata va in `doc.rulesTrash` e si ripristina da «Memoria». Un libro nuovo
+  parte con la memoria vuota; il glossario resta.
+- **Copie di sicurezza.** Prima di sostituire il documento il server salva
+  documento e stato in `data/backups/` (ultime 15 copie). Con paragrafi
+  approvati la sostituzione chiede una conferma esplicita.
+- **Controlli.** Segnalano e non scrivono: non bloccano la consegna, salvo la
+  guardia grammaticale che rifiuta una modifica con avviso (409).
 
-## 5. Cosa è stato verificato
+## 6. Test
 
-Con il modello vero:
-- 4 proposte su 3 paragrafi, in 3–5 secondi, tutte con Voce, Terminologo,
-  Lettore e Scrittore.
-- Cancelli: «Approva» prima della consegna dà errore. La consegna con proposte
-  aperte dà errore. Dopo l'approvazione il testo non si tocca più.
-- Accettazione e rifiuto delle modifiche, colore che resta dopo l'accettazione.
-- Scrittore accettato sul paragrafo 4, rifiutato su 7 e 8.
+```bash
+npm test          # 40 controlli del server
+npm run test:e2e  # 23 controlli sull'interfaccia vera
+```
 
-Nell'interfaccia: clic sulla parola condivisa, scheda con le due icone,
-accettazione, anteprima pulita, consegna e approvazione, 4/8 approvati.
-Schermo largo 1440 px e stretto 430 px, senza scorrimento orizzontale.
-Console vuota.
+- `test/store.test.mjs` importa `store.mjs` da una copia temporanea e prova
+  correzione a mano, annulla/ripeti, consegna, approvazione, riapertura,
+  proposte, decisioni, chat su paragrafo approvato, regole, ricomincia e limite
+  del registro.
+- `test/app.e2e.mjs` avvia il server su una copia con stato noto (T1/T2) e
+  clicca i pulsanti veri: riapri, consegna, approva, annulla, ripeti, annulla la
+  decisione, più il controllo che la console del browser resti vuota.
+- `E2E_PORT` cambia la porta della prova end-to-end.
 
-## 6. Difetti trovati e corretti
-
-- Il modello metteva puntini e virgolette attorno alle stringhe delle modifiche.
-  Ora le stringhe si ripuliscono e la modifica vale solo se il testo la contiene.
-- `PORT=0` dell'ambiente vinceva sul `.env`. Ora il `.env` ha la precedenza.
-- Il Terminologo scriveva «il Lepre Marzolina». Ora include l'articolo.
-- Il Terminologo proponeva termini inglesi nel testo italiano. Ora il prompt lo
-  vieta e il server scarta quelle modifiche.
+Storico delle prove manuali con il modello vero: chat con modifica applicata in
+3 s e stato `Approvato` → `Consegnato`; regola salvata e segnalata dal
+controllo; analisi di 6 blocchi con 3 titoli in 1,6 s; proposte su due
+paragrafi in 1,8 e 2,7 s.
 
 ## 7. Limiti noti
 
-- **Il glossario non blocca.** Segnala soltanto: un paragrafo può essere
-  approvato con un termine mancante (è successo sul 7).
-- Lo Scrittore sostituisce la base, ma le modifiche già accettate restano se il
-  loro testo esiste ancora. Il risultato può mescolare due aiutanti.
-- Non si può annullare un'approvazione. «Riapri le decisioni» vale solo prima.
 - Un progetto, un utente, stato su file. Niente login, niente database.
-- Nessun test automatico nel repository. Le prove sono state fatte a mano, via
-  API e interfaccia.
-- La qualità italiana dipende dal modello. Le proposte vanno sempre lette.
+- Il glossario e le regole non bloccano: segnalano soltanto.
+- La guardia grammaticale è una rete limitata, non un correttore completo: la
+  frase va sempre riletta.
+- Lo stato vive in memoria nel processo del server.
+- La qualità dell'italiano dipende dal modello.
+- Niente `.doc` vecchio, niente `.odt`; `.docx` fino a 25 MB.
 
 ## 8. Prossimi passi suggeriti
 
-1. Test automatici su conflitti, cancello di consegna e calcolo del testo.
+1. Salvare lo stato su disco a ogni azione, così un riavvio non perde il lavoro.
 2. Decidere se il glossario debba bloccare la consegna.
 3. Esportare il paragrafo approvato verso l'editor esterno.
-4. Più progetti e glossario modificabile dall'interfaccia.
-5. Confronto parola per parola tra proposta e testo accettato.
-6. Riportare il paragrafo 6 a uno stato pulito e rifare la prova.
+4. Più progetti, con glossario e regole separati.
+5. Confronto parola per parola fra proposta e testo accettato.
+6. Un controllo che la suite E2E resti verde in CI (GitHub Actions con Chrome).
 
-## 9. Comandi utili
+## 9. API
+
+`GET /api/project`, `GET /api/paragraphs/:id`,
+`POST /api/paragraphs/:id/suggest`, `POST /api/paragraphs/:id/edits/:editId`
+(`accept` | `reject` | `undo`), `POST /api/paragraphs/:id/edits/decide-all`,
+`POST /api/paragraphs/:id/undo`, `POST /api/paragraphs/:id/redo`,
+`POST /api/paragraphs/:id/text`, `POST /api/paragraphs/:id/ask`,
+`POST /api/paragraphs/:id/note`, `POST /api/paragraphs/:id/handoff`,
+`POST /api/paragraphs/:id/approve`, `POST /api/paragraphs/:id/reopen`,
+`POST /api/paragraphs/:id/reset`.
+
+Chat: `POST /api/paragraphs/:id/chat` con `{message}`,
+`POST /api/paragraphs/:id/chat/:msgId/undo`.
+
+Memoria: `GET /api/memory`, `POST /api/memory/rules`, `POST /api/memory/rules/:id`,
+`POST /api/memory/rules/:id/restore`.
+
+Documento: `GET /api/document`, `POST /api/document/import`,
+`POST /api/document/docx`, `POST /api/document/analyze`,
+`POST /api/document/block`, `POST /api/document/sample`.
+
+## 10. Comandi utili
 
 ```bash
 npm start                                        # server
@@ -195,5 +192,3 @@ curl -s http://127.0.0.1:8787/api/project        # stato del progetto
 curl -s -X POST http://127.0.0.1:8787/api/paragraphs/4/suggest \
   -H 'content-type: application/json' -d '{}'    # proposte
 ```
-
-L'elenco completo delle API è in [piano.md](piano.md).

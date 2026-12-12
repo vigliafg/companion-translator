@@ -1,7 +1,7 @@
 const words = t => (t || "").toLowerCase().match(/[\p{L}\p{N}’']+/gu) || [];
 
 /** Controlli di integrazione: segnalano e non scrivono. */
-export function checksFor(entry, p, text, open, glossaryAll = []) {
+export function checksFor(entry, p, text, open, glossaryAll = [], rulesAll = []) {
   const list = [];
   const w = words(text);
 
@@ -14,6 +14,17 @@ export function checksFor(entry, p, text, open, glossaryAll = []) {
   list.push(missing.length
     ? { ok: false, label: "Glossario", detail: `Manca: ${missing.map(g => g.tgt).join(", ")}.` }
     : { ok: true, label: "Glossario", detail: glossary.length ? "Tutti i termini del paragrafo sono nel testo." : "Nessun termine del glossario in questo paragrafo." });
+
+  const guarded = rulesAll.filter(r => r.avoid && r.avoid.length >= 3);
+  // Una parola vietata che fa parte di un nome del glossario non è un errore.
+  const broken = guarded.filter(r => {
+    const a = r.avoid.toLowerCase();
+    if (glossaryAll.some(g => g.tgt && g.tgt.toLowerCase().startsWith(a))) return false;
+    return text.toLowerCase().includes(a);
+  });
+  list.push(broken.length
+    ? { ok: false, label: "Memoria del libro", detail: broken.map(r => `Non usare «${r.avoid}»: ${r.text}`).join(" · ") }
+    : { ok: true, label: "Memoria del libro", detail: rulesAll.length ? `${rulesAll.length} ${rulesAll.length === 1 ? "regola del libro rispettata" : "regole del libro rispettate"}.` : "Nessuna regola del libro." });
 
   const count = new Map();
   w.filter(x => x.length > 3).forEach(x => count.set(x, (count.get(x) || 0) + 1));

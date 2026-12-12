@@ -27,7 +27,10 @@ function readDoc() {
   for (const f of [DOC, SEED]) {
     try {
       const d = JSON.parse(fs.readFileSync(f, "utf8"));
-      if (d && Array.isArray(d.blocks)) return d;
+      if (d && Array.isArray(d.blocks)) {
+        if (!Array.isArray(d.rules)) d.rules = [];
+        return d;
+      }
     } catch {}
   }
   return { title: "Senza titolo", from: "EN", to: "IT", blocks: [], glossary: [] };
@@ -49,7 +52,7 @@ function reindex() {
 }
 
 function blank(id) {
-  return { id, base: "", edits: [], handed: false, approved: false, manual: false, askedFor: "", sig: [], notes: [] };
+  return { id, base: "", edits: [], handed: false, approved: false, manual: false, askedFor: "", sig: [], notes: [], chat: [], history: [], future: [] };
 }
 
 function readState() {
@@ -59,6 +62,9 @@ function readState() {
       for (const e of Object.values(raw.paragraphs)) {
         delete e.writer;
         if (!("manual" in e)) e.manual = false;
+        if (!Array.isArray(e.chat)) e.chat = [];
+        if (!Array.isArray(e.history)) e.history = [];
+        if (!Array.isArray(e.future)) e.future = [];
         for (const ed of e.edits || []) {
           ed.h = "ai";
           if (!["letterale", "idiomatico", "voce"].includes(ed.kind)) ed.kind = "idiomatico";
@@ -95,6 +101,53 @@ export function entry(id) {
   if (!p) throw httpError(404, "Paragrafo non trovato.");
   if (!state.paragraphs[id]) state.paragraphs[id] = blank(p.id);
   return state.paragraphs[id];
+}
+
+/* ------------------------------------------------ cronologia: annulla e ripeti */
+
+const SNAP = ["base", "edits", "handed", "approved", "manual", "askedFor", "sig"];
+const HIST_MAX = 20;
+
+function snapOf(e) {
+  const s = {};
+  for (const k of SNAP) s[k] = structuredClone(e[k] ?? (k === "edits" || k === "sig" ? [] : ""));
+  return s;
+}
+
+function restoreSnap(e, s) {
+  for (const k of SNAP) e[k] = structuredClone(s[k]);
+}
+
+/** Salva lo stato prima di un cambio. Chi cambia lo dice: «tu» o «aiutante». */
+function pushHistory(e, what, who = "tu") {
+  e.history = e.history || [];
+  e.history.push({ at: new Date().toISOString(), who, what, snap: snapOf(e) });
+  if (e.history.length > HIST_MAX) e.history.shift();
+  e.future = [];
+}
+
+export function undo(id) {
+  const e = entry(id);
+  if (!(e.history || []).length) throw httpError(409, "Niente da annullare.");
+  const last = e.history.pop();
+  e.future = e.future || [];
+  e.future.push({ at: new Date().toISOString(), who: "tu", what: last.what, snap: snapOf(e) });
+  if (e.future.length > HIST_MAX) e.future.shift();
+  restoreSnap(e, last.snap);
+  persist();
+  return view(id);
+}
+
+export function redo(id) {
+  const e = entry(id);
+  if (!(e.future || []).length) throw httpError(409, "Niente da ripetere.");
+  const next = e.future.pop();
+  e.history = e.history || [];
+  e.history.push({ at: new Date().toISOString(), who: "tu", what: next.what, snap: snapOf(e) });
+  if (e.history.length > HIST_MAX) e.history.shift();
+  restoreSnap(e, next.snap);
+  persist();
+  return view(id);
 }
 
 /* ------------------------------------------------------------ calcolo */
@@ -183,8 +236,12 @@ export function view(id, checksFor) {
     handed: e.handed,
     canAsk: shouldAsk(id),
     notes: (e.notes || []).map(n => ({ id: n.id, where: n.where, selection: n.selection, question: n.question, answer: n.answer, from: n.from, to: n.to, why: n.why, st: n.st, at: n.at })),
+    chat: chat(id),
     approved: e.approved,
-    checks: checksFor ? checksFor(e, p, text, open, doc.glossary || []) : [],
+    history: (e.history || []).map(h => ({ at: h.at, who: h.who, what: h.what })),
+    canUndo: (e.history || []).length > 0,
+    canRedo: (e.future || []).length > 0,
+    checks: checksFor ? checksFor(e, p, text, open, doc.glossary || [], doc.rules || []) : [],
     words: text.trim() ? text.trim().split(/\s+/).length : 0
   };
 }
@@ -305,6 +362,8 @@ export function shouldAsk(id) {
 
 export function suggestionsMerged(id, out) {
   const e = entry(id);
+  compact(e);
+  pushHistory(e, "proposte dell’aiutante", "aiutante");
   const fresh = italianQuotes(String(out.text || "").trim());
   if (!e.base.trim()) {
     const bad = firstVersionProblem(byId.get(Number(e.id))?.source || "", fresh);
@@ -355,10 +414,21 @@ export function decide(id, editId, action) {
   const e = entry(id);
   const ed = e.edits.find(x => x.id === editId);
   if (!ed) throw httpError(404, "Proposta non trovata.");
-  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
-  if (e.handed) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
+  if (action === "undo") {
+    if (!["acc", "rej"].includes(ed.st)) throw httpError(409, "Questa proposta non è stata decisa.");
+    pushHistory(e, "annulla la decisione");
+    ed.st = "pend";
+    persist();
+    return view(id);
+  }
+  if (!["accept", "reject"].includes(action)) throw httpError(400, "Azione non valida.");
+  if (action === "accept" && ed.warn) throw httpError(409, ed.warn);
+  if (e.handed && !e.approved) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
+  /* Decidere su un paragrafo approvato lo riapre: l'approvazione torna con «Annulla». */
+  pushHistory(e, e.approved ? "decidi un paragrafo approvato"
+    : action === "accept" ? "accetta una proposta" : "rifiuta una proposta");
+  if (e.approved) { e.approved = false; e.handed = false; }
   if (action === "accept") {
-    if (ed.warn) throw httpError(409, ed.warn);
     ed.st = "acc";
     const { text } = render(e);
     const start = text.indexOf(ed.to);
@@ -368,13 +438,54 @@ export function decide(id, editId, action) {
       const i = text.indexOf(other.from);
       if (i >= 0 && i < span.end && span.start < i + other.from.length) other.st = "sup";
     }
-  } else if (action === "reject") {
-    ed.st = "rej";
   } else {
-    throw httpError(400, "Azione non valida.");
+    ed.st = "rej";
   }
   persist();
   return view(id);
+}
+
+/** Accetta o rifiuta tutte le proposte aperte. Le proposte fermate dai
+ *  controlli restano aperte: il traduttore le guarda una per una. */
+export function decideAll(id, action) {
+  const e = entry(id);
+  if (e.handed && !e.approved) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
+  if (!["accept", "reject"].includes(action)) throw httpError(400, "Azione non valida.");
+  const pend = e.edits.filter(x => x.st === "pend");
+  if (!pend.length) throw httpError(409, "Nessuna proposta aperta.");
+  pushHistory(e, e.approved ? "decidi tutte su un paragrafo approvato"
+    : action === "accept" ? "accetta tutte le proposte" : "rifiuta tutte le proposte");
+  if (e.approved) { e.approved = false; e.handed = false; }
+  let decided = 0, skipped = 0;
+  for (const ed of pend) {
+    if (action === "reject") { ed.st = "rej"; decided++; continue; }
+    if (ed.warn) { skipped++; continue; }
+    ed.st = "acc";
+    const { text } = render(e);
+    const start = text.indexOf(ed.to);
+    const span = start < 0 ? null : { start, end: start + ed.to.length };
+    for (const other of e.edits) {
+      if (other === ed || other.st !== "pend" || !span) continue;
+      const i = text.indexOf(other.from);
+      if (i >= 0 && i < span.end && span.start < i + other.from.length) other.st = "sup";
+    }
+    decided++;
+  }
+  persist();
+  return { ...view(id), decided, skipped };
+}
+
+/** Se non ci sono proposte aperte, il testo mostrato diventa la base.
+ *  Così le modifiche già accettate non restano appese e una nuova proposta
+ *  trova sempre il testo che il traduttore vede. Senza proposte aperte non
+ *  si perde niente. */
+function compact(e) {
+  if (!(e.edits || []).length) return;
+  if (e.edits.some(x => x.st === "pend")) return;
+  const text = render(e).text;
+  absorb(e);
+  e.base = text;
+  e.askedFor = "";
 }
 
 /** Il testo mostrato diventa la base. Le scelte già accettate restano come
@@ -388,6 +499,8 @@ function absorb(e) {
 /** Correzione a mano: vale anche su paragrafo consegnato o approvato. */
 export function setText(id, text) {
   const e = entry(id);
+  if (String(text || "") === render(e).text) return view(id);
+  pushHistory(e, "correzione a mano");
   absorb(e);
   e.base = String(text || "");
   e.manual = true;
@@ -427,6 +540,7 @@ export function applyNote(id, noteId) {
   const text = render(e).text;
   const i = text.indexOf(n.from);
   if (i < 0) throw httpError(409, "La parte da cambiare non è più nel testo.");
+  pushHistory(e, "nota applicata");
   absorb(e);
   e.base = text.slice(0, i) + n.to + text.slice(i + n.from.length);
   e.sig = [...new Set([...(e.sig || []), n.to.trim()])];
@@ -445,11 +559,203 @@ export function dismissNote(id, noteId) {
   return view(id);
 }
 
+/* ------------------------------------------------ memoria del libro */
+
+const cleanRule = s => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+
+/** Le regole del libro: valgono per tutti i paragrafi e vanno in ogni prompt. */
+export function memory() {
+  return {
+    rules: (doc.rules || []).map(r => ({ id: r.id, text: r.text, avoid: r.avoid || "" })),
+    trash: (doc.rulesTrash || []).map(r => ({ id: r.id, text: r.text, avoid: r.avoid || "", deletedAt: r.deletedAt || null })),
+    glossary: doc.glossary || []
+  };
+}
+
+export function addRule({ text, avoid }) {
+  const t = cleanRule(text);
+  if (t.length < 3) throw httpError(400, "La regola è troppo corta.");
+  doc.rules = doc.rules || [];
+  if (doc.rules.length >= 60) throw httpError(400, "Troppe regole: massimo 60.");
+  if (doc.rules.some(r => r.text.toLowerCase() === t.toLowerCase())) throw httpError(409, "Questa regola c’è già.");
+  doc.rules.push({
+    id: `r-${Date.now().toString(36)}`,
+    text: t,
+    avoid: cleanRule(avoid),
+    at: new Date().toISOString()
+  });
+  persistDoc();
+  return { ...memory(), added: doc.rules[doc.rules.length - 1].id };
+}
+
+export function updateRule(id, { text, avoid }) {
+  const r = (doc.rules || []).find(x => x.id === id);
+  if (!r) throw httpError(404, "Regola non trovata.");
+  const t = cleanRule(text);
+  if (t.length < 3) throw httpError(400, "La regola è troppo corta.");
+  r.text = t;
+  r.avoid = cleanRule(avoid);
+  persistDoc();
+  return memory();
+}
+
+/** Eliminare una regola non è definitivo: resta in un cesto, si può rimettere. */
+export function deleteRule(id) {
+  const r = (doc.rules || []).find(x => x.id === id);
+  if (!r) throw httpError(404, "Regola non trovata.");
+  doc.rules = (doc.rules || []).filter(x => x.id !== id);
+  doc.rulesTrash = [...(doc.rulesTrash || []), { ...r, deletedAt: new Date().toISOString() }].slice(-20);
+  persistDoc();
+  return memory();
+}
+
+export function restoreRule(id) {
+  const t = (doc.rulesTrash || []).find(x => x.id === id);
+  if (!t) throw httpError(404, "Regola eliminata non trovata.");
+  if ((doc.rules || []).some(r => r.text.toLowerCase() === t.text.toLowerCase())) {
+    throw httpError(409, "Questa regola è già nella memoria.");
+  }
+  doc.rulesTrash = (doc.rulesTrash || []).filter(x => x.id !== id);
+  doc.rules = doc.rules || [];
+  doc.rules.push({ id: t.id, text: t.text, avoid: t.avoid || "", at: t.at || new Date().toISOString() });
+  persistDoc();
+  return memory();
+}
+
+/* ------------------------------------------------ chat con l'aiutante */
+
+const CHAT_MAX = 40;
+
+function chatList(id) {
+  const e = entry(id);
+  if (!Array.isArray(e.chat)) e.chat = [];
+  return e.chat;
+}
+
+export function chat(id) {
+  return chatList(id).map(m => ({
+    id: m.id,
+    role: m.role === "you" ? "you" : "ai",
+    text: m.text,
+    edits: m.edits || [],
+    rule: m.rule || null,
+    before: m.before ?? null,
+    was: m.was || null,
+    held: !!m.held,
+    undone: !!m.undone,
+    at: m.at
+  }));
+}
+
+export function addChatFromTranslator(id, text) {
+  const list = chatList(id);
+  list.push({
+    id: `c-${Date.now().toString(36)}`,
+    role: "you",
+    text: String(text || "").slice(0, 2000),
+    edits: [],
+    at: new Date().toISOString()
+  });
+  entry(id).chat = list.slice(-CHAT_MAX);
+  persist();
+  return chat(id);
+}
+
+/** L'aiutante cambia il testo da solo. Tiene il testo di prima, così il
+ *  traduttore può annullare la modifica con un clic. */
+export function addChatFromHelper(id, out) {
+  const e = entry(id);
+  const list = chatList(id);
+  compact(e);
+  const before = render(e).text;
+  const applied = [];
+  let next = before;
+
+  for (const raw of (Array.isArray(out.edits) ? out.edits : []).slice(0, 6)) {
+    const from = clean(italianQuotes(raw.from));
+    if (!from) continue;
+    const hit = resolveFrom(next, from);
+    if (!hit) continue;
+    let to = clean(italianQuotes(raw.to));
+    if (hit.stripped) to = stripOuter(to);
+    if (!to || hit.text === to) continue;
+    if ((doc.glossary || []).some(g => to.toLowerCase().includes(g.src.toLowerCase()))) continue;
+    const i = next.indexOf(hit.text);
+    next = next.slice(0, i) + to + next.slice(i + hit.text.length);
+    applied.push({ from: hit.text, to, why: cleanRule(raw.why) });
+  }
+
+  const rule = out.rule && cleanRule(out.rule.text).length >= 3
+    ? { text: cleanRule(out.rule.text), avoid: cleanRule(out.rule.avoid) }
+    : null;
+  /* Paragrafo approvato: la chat non tocca il testo. Le modifiche diventano
+   * proposte aperte, così l'approvazione resta del traduttore. */
+  const held = e.approved && applied.length > 0;
+  const was = applied.length && !held ? { approved: e.approved, handed: e.handed } : null;
+
+  list.push({
+    id: `c-${Date.now().toString(36)}-a`,
+    role: "ai",
+    text: italianQuotes(String(out.answer || "").trim()) || "Il modello non ha risposto.",
+    edits: applied,
+    rule,
+    before: applied.length && !held ? before : null,
+    was,
+    held,
+    undone: false,
+    at: new Date().toISOString()
+  });
+  e.chat = list.slice(-CHAT_MAX);
+
+  if (held) {
+    pushHistory(e, "proposte dalla chat", "aiutante");
+    applied.forEach((x, i) => e.edits.push({
+      id: `ai-${Date.now().toString(36)}-c${i}`,
+      h: "ai",
+      kind: "idiomatico",
+      from: x.from,
+      to: x.to,
+      why: x.why,
+      warn: guardEdit(e.base, x.from, x.to),
+      st: "pend"
+    }));
+  } else if (applied.length) {
+    pushHistory(e, "modifica dalla chat", "aiutante");
+    absorb(e);
+    e.base = next;
+    e.manual = true;
+    e.askedFor = "";
+  }
+  persist();
+  return chat(id);
+}
+
+export function undoChat(id, msgId) {
+  const e = entry(id);
+  const list = chatList(id);
+  const i = list.findIndex(m => m.id === msgId);
+  if (i < 0) throw httpError(404, "Messaggio non trovato.");
+  const m = list[i];
+  if (!m.before) throw httpError(409, "Questo messaggio non ha cambiato il testo.");
+  if (m.undone) throw httpError(409, "Modifica già annullata.");
+  if (list.slice(i + 1).some(x => x.before && !x.undone)) throw httpError(409, "Annulla prima l’ultima modifica.");
+  pushHistory(e, "annulla la chat");
+  absorb(e);
+  e.base = m.before;
+  e.manual = true;
+  e.askedFor = "";
+  if (m.was) { e.approved = !!m.was.approved; e.handed = !!m.was.handed; }
+  m.undone = true;
+  persist();
+  return chat(id);
+}
+
 export function handoff(id) {
   const e = entry(id);
   const v = view(id);
   if (!v.text.trim()) throw httpError(409, "Nessun testo da consegnare.");
   if (v.open > 0) throw httpError(409, "Chiudi le decisioni aperte prima della consegna.");
+  pushHistory(e, "consegna all’editor");
   e.handed = true;
   persist();
   return view(id);
@@ -459,22 +765,33 @@ export function approve(id) {
   const e = entry(id);
   if (!e.handed) throw httpError(409, "Prima consegna il paragrafo all’editor.");
   if (!render(e).text.trim()) throw httpError(409, "Nessun testo da approvare.");
+  pushHistory(e, "approvazione");
   e.approved = true;
   persist();
   return view(id);
 }
 
+/** Riapre il paragrafo. Vale anche dopo l'approvazione: il traduttore può
+ *  sempre tornare indietro. Torna al lavoro, poi si consegna e si approva di nuovo. */
 export function reopen(id) {
   const e = entry(id);
-  if (e.approved) throw httpError(409, "Paragrafo approvato: la sequenza è chiusa.");
+  pushHistory(e, e.approved ? "riapertura dopo l’approvazione" : "riapertura delle decisioni");
+  e.approved = false;
   e.handed = false;
   persist();
   return view(id);
 }
 
 export function reset(id) {
-  if (!byId.get(Number(id))) throw httpError(404, "Paragrafo non trovato.");
-  state.paragraphs[id] = blank(Number(id));
+  const e = entry(id);
+  pushHistory(e, "ricomincia");
+  e.base = "";
+  e.edits = [];
+  e.handed = false;
+  e.approved = false;
+  e.manual = false;
+  e.askedFor = "";
+  e.sig = [];
   persist();
   return view(id);
 }
@@ -563,6 +880,9 @@ function replaceDocument({ name, blocks, why, force }) {
     to: doc.to || "IT",
     author: doc.author || "",
     glossary: doc.glossary || [],
+    // Libro nuovo, memoria nuova: le regole del libro vecchio non valgono più.
+    // Restano nella copia di sicurezza, insieme al documento vecchio.
+    rules: [],
     blocks
   };
   state = { paragraphs: {} };

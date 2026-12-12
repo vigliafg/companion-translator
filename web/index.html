@@ -27,6 +27,8 @@
     </div>
     <span class="prov" id="prov">—</span>
     <button class="btn" id="structBtn">Struttura</button>
+    <button class="btn" id="memBtn">Memoria del libro</button>
+    <button class="btn" id="chatBtn">Chat</button>
     <button class="btn primary" id="askBtn">Chiedi all’aiutante</button>
   </header>
 
@@ -60,18 +62,37 @@
       </div>
     </section>
 
-    <aside class="side">
+    <aside class="side" id="side">
       <div class="side-head">
-        <span class="lbl">Il paragrafo</span>
+        <div class="side-tabs" role="tablist" aria-label="Pannello laterale">
+          <button class="stab" data-side="para" role="tab" aria-pressed="true">Il paragrafo</button>
+          <button class="stab" data-side="mem" role="tab" aria-pressed="false">Memoria</button>
+        </div>
         <span class="pill todo" id="apPill">Vuoto</span>
       </div>
       <div class="side-body">
-        <div class="side-hint" id="sideHint"></div>
-        <div id="sideChecks"></div>
-        <div id="sideNotes"></div>
+        <div class="side-pane" id="sidePara">
+          <div class="side-hint" id="sideHint"></div>
+          <div id="sideChecks"></div>
+          <div id="sideNotes"></div>
+          <div id="sideHist"></div>
+        </div>
+        <div class="side-pane" id="sideMem" hidden></div>
       </div>
       <div class="side-foot" id="integFoot"></div>
     </aside>
+
+    <section class="dock" id="dock" aria-label="Chat con l’aiutante">
+      <div class="dock-grip" id="dockGrip" role="separator" tabindex="0" aria-orientation="vertical"
+        aria-label="Larghezza della chat: trascina, doppio clic per chiudere"></div>
+      <div class="dock-head">
+        <span class="dock-title">Chat</span>
+        <span class="dock-where" id="dockWhere"></span>
+        <span class="dock-hint">Invio invia · Maiusc+Invio va a capo</span>
+      </div>
+      <div class="dock-body" id="dockBody"></div>
+      <div class="dock-foot" id="dockFoot"></div>
+    </section>
   </main>
 </div>
 

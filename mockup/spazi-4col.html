@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion Translator — Mockup 4 colonne indipendenti (Alice)</title>
+<style>
+  :root{
+    --paper:#F4F1EB; --card:#FFFDFA; --ink:#1D1A17; --ink-soft:#3B352F;
+    --muted:#6E665D; --faint:#9A9187; --line:#E2DAD0; --line-2:#D3C9BC;
+    --teal:#1F4E4A; --teal-2:#2C6A64; --teal-soft:#E7EFEC;
+    --ok:#2E6B45; --ok-soft:#E6EFE6; --warn:#9A5B18; --warn-soft:#FBF0E1;
+    --err:#A33A34; --err-soft:#F8E7E5;
+    --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --r:11px;
+    --w1:196px; --w2:360px; --w3:440px; --w4:344px;
+    --g:9px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--ui);font-size:13px;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
+  .app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ------------------------------------------------ barra alta */
+  .top{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:10px;padding:0 12px;
+    background:rgba(255,253,250,.95);border-bottom:1px solid var(--line);position:relative;z-index:30}
+  .brand{display:flex;align-items:center;gap:7px}
+  .brand-name{font-weight:650;font-size:12.5px;letter-spacing:-.01em;white-space:nowrap}
+  .doc{display:flex;align-items:center;gap:7px;padding-left:11px;border-left:1px solid var(--line);min-width:0}
+  .doc-title{font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .langs{font-family:var(--mono);font-size:10px;letter-spacing:.04em;color:var(--muted);
+    background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:2px 6px;white-space:nowrap}
+  .langs b{color:var(--ink);font-weight:600}
+  .spacer{flex:1}
+  .prog{display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .prog .bar{width:74px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+  .prog .fill{height:100%;background:var(--teal);border-radius:99px}
+  .prog .txt{font-family:var(--mono);font-size:10px;color:var(--muted)}
+  .prov{font-family:var(--mono);font-size:9px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);
+    background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:3px 6px;white-space:nowrap}
+  .btn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:8px;
+    border:1px solid var(--line-2);background:var(--card);font-size:11.5px;font-weight:550;transition:.15s}
+  .btn:hover{border-color:var(--faint);background:#fff}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:#F6F3EE}
+  .btn.primary:hover{background:var(--teal-2);border-color:var(--teal-2)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.small{height:24px;padding:0 8px;font-size:11px}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn.ghost:hover{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .icon{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;
+    border:1px solid transparent;background:transparent;color:var(--muted);font-size:12px;line-height:1}
+  .icon:hover{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .tagmock{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--warn);background:var(--warn-soft);border:1px solid #F0DCC0;border-radius:999px;padding:3px 6px;white-space:nowrap}
+
+  .why{position:absolute;top:40px;right:10px;width:min(390px,92vw);background:#fff;border:1px solid var(--line-2);
+    border-radius:10px;box-shadow:0 14px 34px rgba(29,26,23,.16);padding:11px 13px;display:none;z-index:40}
+  .why.on{display:block}
+  .why h3{margin:0 0 7px;font-size:12px}
+  .why ul{margin:0;padding-left:15px;font-size:11.5px;line-height:1.5;color:var(--ink-soft)}
+  .why li{margin-bottom:4px}
+  .why li b{color:var(--ink)}
+  .why .foot{margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:10.5px;color:var(--faint)}
+  .why .warn{color:var(--warn)}
+
+  /* ------------------------------------------------ quattro colonne indipendenti */
+  .workspace{flex:1;min-height:0;display:grid;
+    grid-template-columns:var(--w1) var(--g) var(--w2) var(--g) var(--w3) var(--g) var(--w4);
+    overflow:hidden}
+
+  .hnd{position:relative;cursor:col-resize;display:flex;align-items:center;justify-content:center;z-index:5}
+  .hnd:before{content:"";width:3px;height:46px;border-radius:99px;background:var(--line-2);transition:.15s}
+  .hnd:hover:before,.hnd.on:before{background:var(--teal);height:80px}
+  .hnd.dim:before{opacity:.45}
+
+  .lbl{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;white-space:nowrap}
+  .meta{font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap}
+
+  /* 1. struttura */
+  .rail{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
+    background:rgba(244,241,235,.5)}
+  .rail-head{display:flex;align-items:center;gap:6px;height:5px;padding:0}
+  .rail-top{display:flex;align-items:center;gap:6px;height:33px;flex:0 0 33px;padding:0 8px 0 10px;border-bottom:1px solid var(--line)}
+  .rail-top .n{margin-left:auto}
+  .rail-list{flex:1;min-height:0;overflow:auto;padding:5px 6px 10px;display:flex;flex-direction:column;gap:1px}
+  .chap{margin:8px 3px 3px;font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);
+    font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chap:first-child{margin-top:2px}
+  .seg{display:grid;grid-template-columns:16px 1fr 7px;gap:6px;align-items:start;padding:5px 6px;width:100%;
+    border-radius:7px;border:1px solid transparent;background:transparent;text-align:left}
+  .seg:hover{background:rgba(255,253,250,.8);border-color:var(--line)}
+  .seg[aria-current="true"]{background:var(--card);border-color:var(--line-2);box-shadow:0 1px 2px rgba(29,26,23,.05)}
+  .seg .i{font-family:var(--mono);font-size:9.5px;color:var(--faint);padding-top:2px}
+  .seg .snip{font-size:10.5px;line-height:1.35;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:1;
+    -webkit-box-orient:vertical;overflow:hidden}
+  .seg .st{width:6px;height:6px;border-radius:99px;border:1px solid var(--line-2);margin-top:4px}
+  .seg .st.approved{background:var(--ok);border-color:var(--ok)}
+  .seg .st.draft{background:var(--warn);border-color:var(--warn)}
+  .rail.min .snip,.rail.min .st,.rail.min .chap,.rail.min .rail-top .n,.rail.min .rail-top .lbl{display:none}
+  .rail.min .seg{grid-template-columns:1fr;justify-items:center;padding:5px 2px}
+  .rail.min .seg .i{color:var(--ink-soft);font-size:10px;padding:0}
+  .rail.min .seg[aria-current="true"] .i{color:var(--teal);font-weight:700}
+  .rail.min .rail-list{padding-left:4px;padding-right:4px}
+
+  /* 2 e 3. i due testi */
+  .pane{background:var(--card);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;
+    min-height:0;min-width:0;margin:8px 4px;overflow:hidden;box-shadow:0 1px 2px rgba(29,26,23,.04)}
+  .pane-head{display:flex;align-items:center;gap:7px;height:29px;flex:0 0 29px;padding:0 10px;border-bottom:1px solid var(--line)}
+  .pane-head .meta{margin-left:auto}
+  .pane-body{padding:10px 14px;overflow:auto;min-height:0;flex:1}
+  .src-text{font-family:var(--serif);font-size:15px;line-height:1.55;margin:0;color:var(--ink-soft)}
+  .src-text p{margin:0 0 7px}
+  .src-text p:last-child{margin:0}
+  .ap-text{font-family:var(--serif);font-size:16.5px;line-height:1.62;color:var(--ink);outline:none;
+    min-height:100%;white-space:pre-wrap;overflow-wrap:break-word}
+  .ap-text:empty:before{content:attr(data-ph);color:var(--faint);font-style:italic}
+  .pane-foot{display:flex;align-items:center;gap:6px;padding:6px 9px;border-top:1px solid var(--line);flex:0 0 auto;
+    background:rgba(244,241,235,.4);flex-wrap:wrap}
+  .note{font-size:10px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 100%}
+  .pill{font-size:10px;font-weight:600;border-radius:999px;padding:2px 7px;border:1px solid transparent;white-space:nowrap}
+  .pill.approved{background:var(--ok-soft);color:var(--ok);border-color:#CBDCCB}
+  .pill.draft{background:var(--warn-soft);color:var(--warn);border-color:#EFDCC0}
+
+  /* 4. pannello multifunzione */
+  .side{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0;
+    overflow:hidden;background:rgba(255,253,250,.55)}
+  .side-head{display:flex;align-items:center;gap:5px;height:33px;flex:0 0 33px;padding:0 6px 0 7px;border-bottom:1px solid var(--line)}
+  .tabs{display:flex;gap:1px;background:#EFEBE4;border:1px solid var(--line);border-radius:8px;padding:2px;min-width:0}
+  .tabs button{border:0;background:transparent;height:20px;padding:0 7px;border-radius:6px;font-size:10.5px;
+    font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(29,26,23,.1)}
+  .side-head .icon{margin-left:auto;flex:none}
+  .side-body{flex:1;min-height:0;overflow:auto;padding:9px}
+  .tabpane{display:none}
+  .tabpane.on{display:block}
+
+  .box{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 9px;margin-bottom:7px}
+  .box:last-child{margin-bottom:0}
+  .box-h{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .box-h .lbl{margin-right:auto}
+  .box-h .meta{font-family:var(--mono);font-size:9px;color:var(--faint)}
+  .chk{display:grid;grid-template-columns:14px 1fr;gap:7px;align-items:start;font-size:11px;line-height:1.4;
+    color:var(--ink-soft);padding:3px 0}
+  .chk i{width:13px;height:13px;border-radius:99px;display:flex;align-items:center;justify-content:center;
+    font-size:8.5px;font-weight:700;color:#fff;background:var(--faint);margin-top:1px}
+  .chk.ok i{background:var(--ok)}
+  .chk span{display:block;color:var(--muted);font-size:10px}
+  .kv{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--muted);padding:2.5px 0}
+  .kv b{color:var(--ink);font-weight:600;font-family:var(--mono);font-size:10px}
+  .rule{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:start;padding:6px 0;border-bottom:1px solid var(--line)}
+  .rule:last-child{border-bottom:0;padding-bottom:0}
+  .rule:first-of-type{padding-top:0}
+  .rule .rt{font-size:11px;line-height:1.42;color:var(--ink-soft)}
+  .rule .avoid{font-family:var(--mono);font-size:9px;color:var(--err);background:var(--err-soft);
+    border:1px solid #EBD2CF;border-radius:4px;padding:1px 4px;white-space:nowrap}
+
+  .chatlog{display:flex;flex-direction:column;gap:7px}
+  .msg{display:flex;flex-direction:column;gap:2px}
+  .msg .who{font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+  .msg .tx{font-size:11.5px;line-height:1.45;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);
+    border-radius:8px;padding:6px 8px}
+  .msg.me .tx{background:var(--teal-soft);border-color:#C6D8D2;color:#20403C}
+  .chat-empty{font-size:11px;line-height:1.5;color:var(--muted);background:var(--card);border:1px dashed var(--line-2);
+    border-radius:9px;padding:9px 10px}
+  .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+  .chip{font-size:10.5px;color:var(--ink-soft);background:var(--paper);border:1px solid var(--line-2);
+    border-radius:999px;padding:3px 8px}
+  .chip:hover{border-color:var(--faint);background:#fff}
+  .chatbar{display:none;flex-direction:column;gap:4px;padding:7px 9px 6px;border-top:1px solid var(--line);flex:0 0 auto}
+  .chatbar.on{display:flex}
+  .chatrow{display:flex;gap:6px;align-items:flex-end}
+  .chatrow textarea{flex:1;resize:none;height:34px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);
+    padding:7px 8px;font-family:inherit;font-size:11.5px;line-height:1.4;color:var(--ink);outline:none;min-width:0}
+  .chatrow textarea:focus{border-color:var(--teal-2)}
+  .chatrow textarea::placeholder{color:var(--faint)}
+  .keyhint{font-size:9px;color:var(--faint);text-align:right}
+  .keyhint kbd{font-family:var(--mono);font-size:8.5px;background:var(--card);border:1px solid var(--line-2);
+    border-bottom-width:2px;border-radius:3px;padding:1px 3px}
+
+  .minbar{display:none;flex-direction:column;align-items:center;gap:8px;padding:8px 0;flex:1;min-height:0}
+  .side.min .side-head,.side.min .side-body,.side.min .chatbar{display:none}
+  .side.min .minbar{display:flex}
+  .minbar .vt{writing-mode:vertical-rl;font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);font-weight:700}
+  .minbar .icon{margin-top:auto}
+
+  .tabs.small{display:none}
+
+  /* ------------------------------------------------ stretto */
+  @media (max-width:1000px){
+    .app{height:auto;overflow:visible;min-height:100dvh}
+    .workspace{grid-template-columns:1fr;overflow:visible}
+    .rail,.side{display:none}
+    .hnd{display:none}
+    .pane{margin:8px;min-height:220px}
+    .top{height:auto;flex-wrap:wrap;padding:6px 10px;gap:7px}
+    .doc{border:0;padding-left:0}
+    .why{top:auto;bottom:10px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg width="18" height="18" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="1" y="1" width="20" height="20" rx="6" fill="#1F4E4A"/>
+        <path d="M6.5 6.5h9M6.5 11h9M6.5 15.5h5" stroke="#F4F1EB" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">Companion Translator</span>
+    </div>
+    <div class="doc">
+      <span class="doc-title">Alice’s Adventures in Wonderland</span>
+      <span class="langs"><b>EN</b> → <b>IT</b></span>
+    </div>
+    <div class="spacer"></div>
+    <div class="prog">
+      <div class="bar"><div class="fill" id="progFill" style="width:12.5%"></div></div>
+      <span class="txt"><b id="progN">1</b>/8</span>
+    </div>
+    <span class="prov">openai/gpt-4o-mini</span>
+    <button class="btn small ghost" id="whyBtn">Come funziona</button>
+    <span class="tagmock">Mockup · 4 colonne</span>
+
+    <div class="why" id="why">
+      <h3>Quattro colonne, tre maniglie</h3>
+      <ul>
+        <li>Ogni maniglia sposta spazio fra <b>due colonne vicine</b>. Il totale resta quello della finestra: nessuna colonna esce dallo schermo.</li>
+        <li><b>1ª maniglia</b> cambia struttura e originale. <b>2ª</b> originale e traduzione. <b>3ª</b> traduzione e pannello destro.</li>
+        <li>Misure minime: struttura 52, originale 220, traduzione 260, pannello 280.</li>
+        <li>Doppio clic su una maniglia rimette le due colonne vicine alle misure di partenza.</li>
+        <li class="warn">Costo: ogni maniglia toglie 9px ai testi. La traduzione parte da 440px invece di 468px.</li>
+      </ul>
+      <div class="foot">Prova: trascina ogni maniglia, doppio clic per tornare indietro. «‹» chiude struttura e pannello destro.</div>
+    </div>
+  </header>
+
+  <main class="workspace" id="ws">
+    <!-- 1. struttura -->
+    <aside class="rail" id="rail">
+      <div class="rail-top">
+        <span class="lbl">Struttura</span>
+        <span class="n meta">11/32</span>
+        <button class="icon" id="railBtn" title="Chiudi la struttura">‹</button>
+      </div>
+      <div class="rail-list" id="railList"></div>
+    </aside>
+
+    <div class="hnd" data-hx="0" title="Struttura / originale — trascina"></div>
+
+    <!-- 2. originale -->
+    <section class="pane">
+      <div class="pane-head">
+        <span class="lbl">Originale · EN</span>
+        <span class="meta">57 parole</span>
+      </div>
+      <div class="pane-body">
+        <div class="src-text">
+          <p>Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="hnd" data-hx="1" title="Originale / traduzione — trascina"></div>
+
+    <!-- 3. traduzione -->
+    <section class="pane">
+      <div class="pane-head">
+        <span class="lbl">Traduzione · IT</span>
+        <span class="pill approved" id="pill">Approvato</span>
+      </div>
+      <div class="pane-body">
+        <div class="ap-text" id="apText" contenteditable="true" spellcheck="false" data-ph="Nessun testo. Scrivi qui, oppure chiedi all’aiutante.">Alice stava cominciando a sentirsi molto stanca di stare seduta vicino a sua sorella sulla riva, e di non avere nulla da fare: una o due volte aveva sbirciato nel libro che sua sorella stava leggendo, ma non c’erano immagini o conversazioni, «e a cosa serve un libro», pensò Alice «senza immagini o conversazioni?»</div>
+      </div>
+      <div class="pane-foot">
+        <span class="note" id="footNote">Approvato. Puoi correggere a mano quando vuoi.</span>
+        <button class="btn small" id="againBtn">Chiedi di nuovo</button>
+        <button class="btn small primary" id="okBtn" disabled>Approvato ✓</button>
+      </div>
+    </section>
+
+    <div class="hnd" data-hx="2" title="Traduzione / pannello — trascina"></div>
+
+    <!-- 4. pannello multifunzione -->
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="para" aria-selected="true">Paragrafo</button>
+          <button role="tab" data-tab="mem" aria-selected="false">Memoria</button>
+          <button role="tab" data-tab="chat" aria-selected="false">Chat</button>
+        </div>
+        <button class="icon" id="sideBtn" title="Chiudi il pannello">›</button>
+      </div>
+
+      <div class="side-body">
+        <div class="tabpane on" data-pane="para">
+          <div class="box">
+            <div class="box-h"><span class="lbl">Controlli</span><span class="meta">tutto ok</span></div>
+            <div class="chk ok"><i>✓</i><div>Regole del libro<span>Nessuna regola violata.</span></div></div>
+            <div class="chk ok"><i>✓</i><div>Citazioni<span>Caporali « », virgola fuori.</span></div></div>
+            <div class="chk ok"><i>✓</i><div>Numeri e nomi<span>Nomi del glossario rispettati.</span></div></div>
+            <div class="chk ok"><i>✓</i><div>Frasi lunghe<span>La più lunga ha 31 parole.</span></div></div>
+            <div class="chk ok"><i>✓</i><div>Ripetizioni<span>«Alice» 2 volte, «libro» 2 volte.</span></div></div>
+          </div>
+          <div class="box">
+            <div class="box-h"><span class="lbl">Paragrafo</span><span class="meta">par. 1/8</span></div>
+            <div class="kv"><span>Parole originali</span><b>57</b></div>
+            <div class="kv"><span>Parole tradotte</span><b>54</b></div>
+            <div class="kv"><span>Regole che valgono</span><b>3</b></div>
+            <div class="kv"><span>Consegna all’editor</span><b>Fatta</b></div>
+          </div>
+          <div class="box">
+            <div class="box-h"><span class="lbl">Aiuto</span></div>
+            <div style="font-size:11px;line-height:1.5;color:var(--muted)">Chiedi una modifica nella scheda Chat. L’aiutante la applica e tu puoi annullarla.</div>
+            <div style="display:flex;gap:5px;margin-top:7px">
+              <button class="btn small" data-open="chat">Apri la chat</button>
+              <button class="btn small ghost" data-open="mem">Vedi la memoria</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabpane" data-pane="mem">
+          <div class="box">
+            <div class="box-h"><span class="lbl">Memoria del libro</span><span class="meta">3 regole</span></div>
+            <div class="rule"><div class="rt">Usa i caporali « » e metti la punteggiatura fuori dalla citazione.</div></div>
+            <div class="rule"><div class="rt">Dai del tu al lettore.</div></div>
+            <div class="rule"><div class="rt">Tieni le frasi sotto le 35 parole.</div><span class="avoid">no: periodone</span></div>
+          </div>
+          <div class="box">
+            <div class="box-h"><span class="lbl">Glossario</span><span class="meta">6 voci</span></div>
+            <div class="kv"><span>Cheshire Cat</span><b>Gatto del Cheshire</b></div>
+            <div class="kv"><span>Duchess</span><b>Duchessa</b></div>
+            <div class="kv"><span>March Hare</span><b>Lepre Marzolina</b></div>
+          </div>
+          <div class="box">
+            <div class="box-h"><span class="lbl">Aggiungi</span></div>
+            <div style="font-size:11px;line-height:1.5;color:var(--muted)">Scrivi una regola a mano, oppure chiedi all’aiutante di ricavarla da un esempio.</div>
+            <div style="display:flex;gap:5px;margin-top:7px">
+              <button class="btn small">Nuova regola</button>
+              <button class="btn small ghost" data-open="chat">Chiedi all’aiutante</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabpane" data-pane="chat">
+          <div style="font-size:9.5px;color:var(--faint);margin-bottom:6px">
+            <span style="font-family:var(--mono)">par. 1 · Capitolo I</span>
+          </div>
+          <div class="chatlog" id="chatLog"></div>
+        </div>
+      </div>
+
+      <div class="chatbar" id="chatBar">
+        <div class="chatrow">
+          <textarea id="chatIn" placeholder="Chiedi un suggerimento o una modifica…" rows="2"></textarea>
+          <button class="btn small primary" id="chatSend">Invia</button>
+        </div>
+        <div class="keyhint"><kbd>Invio</kbd> invia · <kbd>Maiusc</kbd>+<kbd>Invio</kbd> va a capo</div>
+      </div>
+
+      <div class="minbar">
+        <span class="vt" id="minLabel">Paragrafo</span>
+        <button class="icon" id="sideOpen" title="Apri il pannello">‹</button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = (s,r=document)=>r.querySelector(s);
+const $$ = (s,r=document)=>[...r.querySelectorAll(s)];
+const esc = s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+/* ---------------- struttura ---------------- */
+const BOOK = [
+  {cap:"Capitolo I — Giù nella tana del coniglio", par:[
+    {n:1, s:"Alice was beginning to get very tired…", st:"approved", cur:true},
+    {n:2, s:"There was nothing so very remarkable…", st:"draft"},
+    {n:3, s:"“Would you tell me, please, which way…", st:"draft"},
+    {n:4, s:"“But I don’t want to go among mad people”", st:""},
+    {n:5, s:"“Well! I’ve often seen a cat without a grin”", st:""},
+    {n:6, s:"The door led right into a large kitchen…", st:""},
+    {n:7, s:"“Take some more tea,” the March Hare said…", st:""}
+  ]},
+  {cap:"Capitolo II — La piscina di lacrime", par:[
+    {n:1, s:"“Curiouser and curiouser!” cried Alice", st:"approved"},
+    {n:2, s:"“How doth the little crocodile”", st:""},
+    {n:3, s:"“I’m sure I’m not Ada,” she said", st:""}
+  ]},
+  {cap:"Capitolo VI — Maiale e pepe", par:[
+    {n:1, s:"The door led right into a large kitchen…", st:""},
+    {n:2, s:"“There’s certainly too much pepper…”", st:""}
+  ]}
+];
+(function renderRail(){
+  const box = $("#railList"); box.innerHTML = "";
+  BOOK.forEach(c=>{
+    const h = document.createElement("div"); h.className = "chap"; h.textContent = c.cap;
+    box.appendChild(h);
+    c.par.forEach(p=>{
+      const b = document.createElement("button"); b.className = "seg";
+      b.setAttribute("aria-current", p.cur ? "true" : "false");
+      b.innerHTML = `<span class="i">${String(p.n).padStart(2,"0")}</span>
+        <span class="snip">${esc(p.s)}</span><span class="st ${p.st}"></span>`;
+      b.onclick = ()=>{ $$(".seg").forEach(x=>x.setAttribute("aria-current","false")); b.setAttribute("aria-current","true"); };
+      box.appendChild(b);
+    });
+  });
+})();
+
+/* ---------------- quattro larghezze indipendenti ---------------- */
+const ws = $("#ws");
+const MIN = [52, 220, 260, 280];          /* struttura, originale, traduzione, pannello */
+const DEF = [200, 400, 470, 340];
+const HANDLES = 3, HANDLE_W = 9;
+let W = DEF.slice();
+
+function applyWidths(){
+  const v = document.documentElement.style;
+  W.forEach((w,i)=>v.setProperty("--w"+(i+1), Math.round(w)+"px"));
+  document.querySelectorAll(".hnd").forEach((h,i)=>{
+    h.classList.toggle("dim", W[i] <= MIN[i]+1 || W[i+1] <= MIN[i+1]+1);
+  });
+}
+function fit(){
+  const total = ws.clientWidth - HANDLES*HANDLE_W;
+  if(total <= 0) return;
+  const sum = W.reduce((a,b)=>a+b,0);
+  if(Math.abs(sum - total) < 1){ applyWidths(); return; }
+  const free = Math.max(0, total - MIN.reduce((a,b)=>a+b,0));
+  let extra = W.map((w,i)=>Math.max(0, w-MIN[i]));
+  let es = extra.reduce((a,b)=>a+b,0);
+  if(es < 1){                       /* tutte al minimo: riparti dalle misure di partenza */
+    extra = DEF.map((d,i)=>Math.max(1, d-MIN[i]));
+    es = extra.reduce((a,b)=>a+b,0);
+  }
+  W = MIN.map((m,i)=> m + free*(extra[i]/es));
+  applyWidths();
+}
+
+/* cambia una colonna e sposta la differenza sulle vicine: il totale non cambia */
+function setWidth(i, w){
+  const d = w - W[i];
+  W[i] = w;
+  let rest = -d;
+  for(const j of [i+1, i-1, i+2, i-2]){
+    if(j < 0 || j >= W.length || Math.abs(rest) < 1) continue;
+    const room = rest > 0 ? 1e9 : Math.max(0, W[j] - MIN[j]);
+    const take = Math.sign(rest) * Math.min(Math.abs(rest), room);
+    W[j] += take; rest -= take;
+  }
+  applyWidths();
+}
+fit();
+addEventListener("resize", fit);
+
+document.querySelectorAll(".hnd").forEach(h=>{
+  const i = Number(h.dataset.hx);
+  let start = null, base = null;
+  h.addEventListener("pointerdown", e=>{
+    start = e.clientX; base = W.slice(); h.classList.add("on");
+    h.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  h.addEventListener("pointermove", e=>{
+    if(start === null) return;
+    let d = e.clientX - start;
+    d = Math.max(d, MIN[i] - base[i]);
+    d = Math.min(d, base[i+1] - MIN[i+1]);
+    W = base.slice();
+    W[i] = base[i] + d;
+    W[i+1] = base[i+1] - d;
+    applyWidths();
+  });
+  const stop = ()=>{ start = null; h.classList.remove("on"); };
+  h.addEventListener("pointerup", stop);
+  h.addEventListener("pointercancel", stop);
+  h.addEventListener("dblclick", ()=>{
+    const total = ws.clientWidth - HANDLES*HANDLE_W;
+    const d = (DEF[i]+DEF[i+1]) - (W[i]+W[i+1]);
+    W[i] = Math.max(MIN[i], DEF[i]);
+    W[i+1] = Math.max(MIN[i+1], W[i+1] - d);
+    fit();
+  });
+});
+
+/* ---------------- chiudi struttura / pannello ---------------- */
+$("#railBtn").onclick = ()=>{
+  const rail = $("#rail");
+  rail.classList.toggle("min");
+  const small = rail.classList.contains("min");
+  $("#railBtn").textContent = small ? "›" : "‹";
+  setWidth(0, small ? MIN[0] : DEF[0]);
+};
+$("#sideBtn").onclick = ()=>{ $("#side").classList.add("min"); setWidth(3, 34); updateMinLabel(); };
+$("#sideOpen").onclick = ()=>{ $("#side").classList.remove("min"); setWidth(3, DEF[3]); };
+function updateMinLabel(){
+  $("#minLabel").textContent = $(".tabs button[aria-selected='true']").textContent.trim();
+}
+
+/* ---------------- schede ---------------- */
+$$(".tabs button").forEach(b=>b.onclick = ()=>showTab(b.dataset.tab));
+function showTab(name){
+  $$(".tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===name ? "true" : "false"));
+  $$(".tabpane").forEach(p=>p.classList.toggle("on", p.dataset.pane===name));
+  $("#chatBar").classList.toggle("on", name==="chat");
+  $("#side").classList.remove("min");
+  if(W[3] < MIN[3]){ setWidth(3, DEF[3]); }
+  updateMinLabel();
+  $(".side-body").scrollTop = 0;
+  if(name==="chat") $("#chatIn").focus();
+}
+$$("[data-open]").forEach(b=>b.onclick = ()=>showTab(b.dataset.open));
+
+/* ---------------- approva ---------------- */
+let approved = true;
+function setApproved(v){
+  approved = v;
+  const pill = $("#pill");
+  pill.className = "pill " + (v ? "approved" : "draft");
+  pill.textContent = v ? "Approvato" : "Bozza";
+  $("#okBtn").textContent = v ? "Approvato ✓" : "Approva";
+  $("#okBtn").disabled = v;
+  $("#footNote").textContent = v ? "Approvato. Puoi correggere a mano quando vuoi."
+    : "Bozza pronta. Leggi, poi approva tu.";
+  $("#progFill").style.width = v ? "12.5%" : "0%";
+  $("#progN").textContent = v ? "1" : "0";
+}
+$("#okBtn").onclick = ()=>setApproved(true);
+$("#againBtn").onclick = ()=>{
+  setApproved(false); showTab("chat");
+  addMsg("ai","Ti propongo una versione più corta: «stanca di stare seduta vicino alla sorella sulla riva, senza nulla da fare». La applico alla traduzione?");
+};
+$("#apText").addEventListener("input", ()=>{
+  if(approved) setApproved(false);
+  $("#footNote").textContent = "Non approvato: il testo è cambiato.";
+});
+
+/* ---------------- chat ---------------- */
+let msgs = [];
+function renderChat(){
+  const log = $("#chatLog");
+  if(!msgs.length){
+    log.innerHTML = `<div class="chat-empty">Nessun messaggio. L’aiutante propone; decidi tu.
+      <div class="chips">
+        <button class="chip" data-q="Rendi la frase più corta">Rendi la frase più corta</button>
+        <button class="chip" data-q="Controlla le citazioni">Controlla le citazioni</button>
+        <button class="chip" data-q="Usa «diritto» al posto di «in su»">Usa «diritto»</button>
+      </div></div>`;
+    $$(".chip", log).forEach(c=>c.onclick = ()=>sendChat(c.dataset.q));
+    return;
+  }
+  log.innerHTML = msgs.map(m=>`<div class="msg ${m.who==="me"?"me":""}">
+    <span class="who">${m.who==="me"?"tu":'aiutante'}</span><div class="tx">${esc(m.text)}</div></div>`).join("");
+  $(".side-body").scrollTop = $(".side-body").scrollHeight;
+}
+function addMsg(who, text){ msgs.push({who, text}); renderChat(); }
+function sendChat(text){
+  if(!text || !text.trim()) return;
+  addMsg("me", text.trim()); $("#chatIn").value = "";
+  setTimeout(()=>addMsg("ai","Fatto: ho proposto la modifica. La vedi nella traduzione. Se non ti piace, premi «Annulla»."), 500);
+}
+$("#chatSend").onclick = ()=>sendChat($("#chatIn").value);
+$("#chatIn").addEventListener("keydown", e=>{
+  if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); sendChat($("#chatIn").value); }
+});
+renderChat();
+
+/* ---------------- popover ---------------- */
+$("#whyBtn").onclick = ()=>$("#why").classList.toggle("on");
+document.addEventListener("click", e=>{
+  if(!e.target.closest("#why") && !e.target.closest("#whyBtn")) $("#why").classList.remove("on");
+});
+</script>
+</body>
+</html>

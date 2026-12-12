@@ -20,9 +20,16 @@ export function providerName() {
 
 const SYS = "Sei un aiutante di traduzione editoriale italiano. Rispondi solo con JSON valido, nessun testo fuori dal JSON.";
 
+/* ------------------------------------------------------ memoria del libro */
+
+/** Le regole del libro vanno in ogni prompt: valgono per tutti i paragrafi. */
+const memoryBlock = (rules = []) => rules.length
+  ? `Memoria del libro (regole del traduttore umano, valgono per tutti i capitoli):\n${rules.map((r, i) => `${i + 1}. ${r.text}${r.avoid ? ` Non usare mai «${r.avoid}».` : ""}`).join("\n")}\nSono vincoli fissi: rispettali anche se ti sembrano strani.`
+  : "Memoria del libro: nessuna regola.";
+
 /* ------------------------------------------------------ l'aiutante unico */
 
-const helperPrompt = (source, base, glossary) => `Sei l’aiutante di un traduttore umano italiano. Lavori su un paragrafo di narrativa.
+const helperPrompt = (source, base, glossary, rules = []) => `Sei l’aiutante di un traduttore umano italiano. Lavori su un paragrafo di narrativa.
 
 Guarda il paragrafo da tre angoli e scegli quello giusto per ogni modifica:
 - "letterale": fedeltà all’inglese, niente aggiunte, niente tagli;
@@ -31,6 +38,9 @@ Guarda il paragrafo da tre angoli e scegli quello giusto per ogni modifica:
 
 Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
 Usa sempre la parte italiana del glossario. La parte inglese non deve mai comparire nel testo italiano.
+
+${memoryBlock(rules)}
+
 Se il termine italiano cambia genere, numero o articolo, includi nella stringa anche la parola vicina:
 «il March Hare» -> «la Lepre Marzolina», non «il Lepre Marzolina».
 
@@ -63,7 +73,7 @@ ${base || "(vuoto)"}
 TESTO INGLESE:
 ${source}`;
 
-export async function runHelpers({ id, source, base, glossary = [] }) {
+export async function runHelpers({ id, source, base, glossary = [], rules = [] }) {
   const c = cfg();
   if (c.mode === "stub" || !c.key) {
     const d = demoFor(id);
@@ -72,7 +82,7 @@ export async function runHelpers({ id, source, base, glossary = [] }) {
     }
     return { text: base ? "" : d.text, edits: d.edits || [], provider: "demo" };
   }
-  const prompt = helperPrompt(source, base, glossary);
+  const prompt = helperPrompt(source, base, glossary, rules);
   const out = await callJSON(prompt, c);
   const text = italianQuotes(ws(out.text));
 
@@ -101,11 +111,13 @@ Non lasciare parole inglesi, salvo i nomi propri.`;
 
 /* ------------------------------------------------------ domande su una parte */
 
-const askPrompt = ({ source, base, selection, question, where, glossary = [] }) => `Sei l’aiutante di un traduttore umano italiano. Lavori su un paragrafo di narrativa.
+const askPrompt = ({ source, base, selection, question, where, glossary = [], rules = [] }) => `Sei l’aiutante di un traduttore umano italiano. Lavori su un paragrafo di narrativa.
 Il traduttore ha selezionato una parte di testo e ti fa una domanda.
 
 Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
 La parte italiana del glossario va usata sempre; la parte inglese non compare mai nell’italiano.
+
+${memoryBlock(rules)}
 
 PARTE SELEZIONATA (${where === "source" ? "originale inglese" : "traduzione italiana"}):
 «${selection}»
@@ -130,12 +142,12 @@ ${base || "(vuoto)"}
 TESTO INGLESE:
 ${source}`;
 
-export async function askAbout({ source, base, selection, question, where, glossary }) {
+export async function askAbout({ source, base, selection, question, where, glossary, rules }) {
   const c = cfg();
   if (c.mode === "stub" || !c.key) {
     return { answer: "Modalità demo: la risposta del modello non è attiva.", from: "", to: "", why: "", provider: "demo" };
   }
-  const out = await callJSON(askPrompt({ source, base, selection, question, where, glossary }), c);
+  const out = await callJSON(askPrompt({ source, base, selection, question, where, glossary, rules }), c);
   const p = out.proposta && typeof out.proposta === "object" ? out.proposta : null;
   let from = p ? italianQuotes(ws(p.from)) : "";
   let to = p ? italianQuotes(ws(p.to)) : "";
@@ -145,6 +157,68 @@ export async function askAbout({ source, base, selection, question, where, gloss
     from,
     to,
     why: from ? ws(p.why).slice(0, 240) : "",
+    provider: c.model
+  };
+}
+
+/* ------------------------------------------------------ chat con l'aiutante */
+
+const chatPrompt = ({ source, base, rules = [], glossary = [], history = [], message }) => `Sei l’aiutante di un traduttore umano italiano. State parlando in una chat, su un paragrafo di narrativa.
+
+Glossario (inglese -> italiano): ${glossary.map(g => `${g.src} -> ${g.tgt}`).join("; ") || "nessun termine"}.
+La parte italiana del glossario va usata sempre; la parte inglese non compare mai nell’italiano.
+
+${memoryBlock(rules)}
+
+REGOLE DELLA CHAT:
+- Rispondi in italiano, chiaro e breve: massimo 5 frasi. Niente elenchi lunghi.
+- Se il traduttore chiede una modifica del testo, la fai tu: metti le sostituzioni in "edits". Il sistema le applica subito al testo, anche se il paragrafo è già approvato.
+- Ogni sostituzione cambia una stringa ESATTA copiata dal testo italiano attuale, lettera per lettera. Massimo 3 sostituzioni per risposta.
+- Non riscrivere tutto il paragrafo se basta una frase. Non toccare il testo se il traduttore fa solo una domanda.
+- Se il traduttore dice una regola valida per tutto il libro (un nome, un termine, un divieto), mettila in "regola", oltre a rispondere. Altrimenti "regola": null.
+- In "avoid" metti solo una parola o una frase che non deve mai comparire nel testo, per intero. Se il nome corretto è «Gatto del Cheshire», "avoid" è vuoto: «Gatto» da solo non è un errore. Esempio buono: testo «Cappellaio Matto» vietato, "avoid":"Cappellaio Matto".
+- Usa solo le virgolette caporali « e »; mai le virgolette dritte. La virgola va fuori dalla citazione: «Non lo so», disse.
+- Se la richiesta è ambigua, chiedi in una frase e non cambiare il testo.
+
+Rispondi con:
+{"answer":"...","edits":[{"from":"...","to":"...","why":"una frase"}],"regola":{"text":"...","avoid":"..."}}
+Se non cambi il testo: "edits":[]. Se non c’è una regola: "regola":null.
+
+CONVERSAZIONE FINO A ORA:
+${history.filter(m => m.role === "you" || m.text).map(m => `${m.role === "you" ? "TRADUTTORE" : "AIUTANTE"}: ${String(m.text || "").slice(0, 600)}`).join("\n") || "(inizio)"}
+
+NUOVO MESSAGGIO DEL TRADUTTORE:
+${message}
+
+TESTO ITALIANO ATTUALE:
+${base || "(vuoto)"}
+
+TESTO INGLESE:
+${source}`;
+
+export async function chatAbout({ source, base, rules, glossary, history, message }) {
+  const c = cfg();
+  if (c.mode === "stub" || !c.key) {
+    return {
+      answer: "Modalità demo: la chat del modello non è attiva. Aggiungi OPENAI_API_KEY nel file .env.",
+      edits: [],
+      rule: null,
+      provider: "demo"
+    };
+  }
+  const out = await callJSON(chatPrompt({ source, base, rules, glossary, history, message }), c);
+  const edits = (Array.isArray(out.edits) ? out.edits : [])
+    .filter(e => e && ws(e.from) && ws(e.to))
+    .slice(0, 3)
+    .map(e => ({ from: ws(e.from), to: ws(e.to), why: ws(e.why).slice(0, 240) }));
+  const r = out.regola && typeof out.regola === "object" ? out.regola : null;
+  const rule = r && ws(r.text).length >= 3
+    ? { text: ws(r.text).slice(0, 300), avoid: ws(r.avoid).slice(0, 120) }
+    : null;
+  return {
+    answer: ws(out.answer) || "Il modello non ha risposto.",
+    edits,
+    rule,
     provider: c.model
   };
 }

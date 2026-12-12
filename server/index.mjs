@@ -7,7 +7,7 @@ loadEnv();
 
 import * as store from "./store.mjs";
 import { checksFor } from "./checks.mjs";
-import { runHelpers, analyzeStructure, askAbout, providerName } from "./ai.mjs";
+import { runHelpers, analyzeStructure, askAbout, chatAbout, providerName } from "./ai.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -122,6 +122,23 @@ async function api(req, res, parts) {
     return send(res, 404, { error: "Percorso non trovato." });
   }
 
+  if (parts[1] === "memory") {
+    if (!parts[2] && method === "GET") return send(res, 200, store.memory());
+    if (parts[2] === "rules" && !parts[3] && method === "POST") {
+      const { text, avoid } = await body(req);
+      return send(res, 200, store.addRule({ text, avoid }));
+    }
+    if (parts[2] === "rules" && parts[3] && parts[4] === "restore" && method === "POST") {
+      return send(res, 200, store.restoreRule(parts[3]));
+    }
+    if (parts[2] === "rules" && parts[3] && method === "POST") {
+      const { text, avoid, action } = await body(req);
+      if (action === "delete") return send(res, 200, store.deleteRule(parts[3]));
+      return send(res, 200, store.updateRule(parts[3], { text, avoid }));
+    }
+    return send(res, 404, { error: "Percorso non trovato." });
+  }
+
   const id = Number(parts[2]);
   if (!Number.isInteger(id)) return send(res, 404, { error: "Percorso non trovato." });
   const action = parts[3];
@@ -133,20 +150,34 @@ async function api(req, res, parts) {
     if (force !== true && !store.shouldAsk(id)) return send(res, 200, { skipped: true, paragraph: view(id) });
     const p = store.projectInfo().blocks.find(x => x.id === id);
     const e = store.entry(id);
+    const mem = store.memory();
     const out = await runHelpers({
       id,
       source: p.source,
       base: e.base,
-      glossary: store.projectInfo().glossary || []
+      glossary: mem.glossary,
+      rules: mem.rules
     });
     store.suggestionsMerged(id, out);
     return send(res, 200, { paragraph: view(id), provider: out.provider });
+  }
+
+  if (action === "edits" && parts[4] === "decide-all" && method === "POST") {
+    const { action: act } = await body(req);
+    return send(res, 200, store.decideAll(id, act));
   }
 
   if (action === "edits" && method === "POST") {
     const { action: act } = await body(req);
     store.decide(id, parts[4], act);
     return send(res, 200, { paragraph: view(id) });
+  }
+
+  if (action === "undo" && method === "POST") {
+    return send(res, 200, { paragraph: store.undo(id) });
+  }
+  if (action === "redo" && method === "POST") {
+    return send(res, 200, { paragraph: store.redo(id) });
   }
 
   if (action === "text" && method === "POST") {
@@ -161,16 +192,44 @@ async function api(req, res, parts) {
     if (sel.length < 2) return send(res, 400, { error: "Prima seleziona una parte di testo." });
     const p = store.projectInfo().blocks.find(x => x.id === id);
     const v = view(id);
+    const mem = store.memory();
     const out = await askAbout({
       source: p ? p.source : "",
       base: v.text,
       selection: sel.slice(0, 400),
       question: String(question || "").trim().slice(0, 400),
       where: where === "source" ? "source" : "translation",
-      glossary: store.projectInfo().glossary || []
+      glossary: mem.glossary,
+      rules: mem.rules
     });
     const saved = store.addNote(id, { ...out, selection: sel, question: String(question || "").trim(), where });
     return send(res, 200, { ...saved, provider: out.provider });
+  }
+
+  if (action === "chat" && !parts[4] && method === "POST") {
+    const { message } = await body(req);
+    const said = String(message || "").trim().slice(0, 2000);
+    if (said.length < 2) return send(res, 400, { error: "Scrivi una domanda o una richiesta." });
+    const p = store.projectInfo().blocks.find(x => x.id === id);
+    const v = view(id);
+    const history = store.chat(id).slice(-8).map(m => ({ role: m.role, text: m.text }));
+    store.addChatFromTranslator(id, said);
+    const mem = store.memory();
+    const out = await chatAbout({
+      source: p ? p.source : "",
+      base: v.text,
+      rules: mem.rules,
+      glossary: mem.glossary,
+      history,
+      message: said
+    });
+    store.addChatFromHelper(id, out);
+    return send(res, 200, { paragraph: view(id), provider: out.provider });
+  }
+
+  if (action === "chat" && parts[4] && parts[5] === "undo" && method === "POST") {
+    store.undoChat(id, parts[4]);
+    return send(res, 200, { paragraph: view(id) });
   }
 
   if (action === "note" && method === "POST") {
