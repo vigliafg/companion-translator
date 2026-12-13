@@ -59,6 +59,9 @@ export function structureOf(blocks) {
 
   for (const b of blocks || []) {
     if (b.kind === "skip") continue;
+    /* Un blocco di testo vuoto non è un paragrafo: non entra nell'albero,
+     *  così i contatori non cercano un paragrafo che non c'è. */
+    if (b.kind === "text" && !(b.source && b.source.trim())) continue;
 
     if (b.kind === "heading") {
       if (Number(b.level) <= 1 || !chapter) {

@@ -1,0 +1,255 @@
+{
+  "paragraphs": {
+    "1": {
+      "id": 1,
+      "base": "Alice cominciava a sentirsi molto stanca di stare seduta accanto a sua sorella sulla riva, e di non avere nulla da fare: una o due volte aveva sbirciato nel libro che sua sorella stava leggendo, ma non c'erano immagini né conversazioni, «e a che serve un libro», pensò Alice «senza immagini o conversazioni?»",
+      "edits": [
+        {
+          "id": "ai-mxlpj3jd-0",
+          "h": "ai",
+          "kind": "idiomatico",
+          "from": "«e a che serve un libro»",
+          "to": "«e qual è l'uso di un libro»",
+          "why": "migliora la fluidità della frase.",
+          "warn": null,
+          "st": "pend"
+        }
+      ],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "Alice cominciava a sentirsi molto stanca di stare seduta accanto a sua sorella sulla riva, e di non avere nulla da fare: una o due volte aveva sbirciato nel libro che sua sorella stava leggendo, ma non c'erano immagini né conversazioni, «e a che serve un libro», pensò Alice «senza immagini o conversazioni?»",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "2": {
+      "id": 2,
+      "base": "Non c'era nulla di così straordinario in questo; né Alice pensava fosse così strano sentire il Coniglio dire tra sé: «Oh caro! Oh caro! Farò tardi!» Ma quando il Coniglio tirò effettivamente fuori un orologio dalla tasca del suo gilet, lo guardò e poi si affrettò, Alice si alzò in piedi.",
+      "edits": [
+        {
+          "id": "ai-mxlpj3jd-1",
+          "h": "ai",
+          "kind": "idiomatico",
+          "from": "«Oh caro! Oh caro! Farò tardi!»",
+          "to": "«Oh cielo! Oh cielo! Farò tardi!»",
+          "why": "cambia l'espressione per una maggiore varietà.",
+          "warn": null,
+          "st": "pend"
+        }
+      ],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "Non c'era nulla di così straordinario in questo; né Alice pensava fosse così strano sentire il Coniglio dire tra sé: «Oh caro! Oh caro! Farò tardi!» Ma quando il Coniglio tirò effettivamente fuori un orologio dalla tasca del suo gilet, lo guardò e poi si affrettò, Alice si alzò in piedi.",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "3": {
+      "id": 3,
+      "base": "«Potresti dirmi, per favore, quale strada dovrei prendere da qui?». «Dipende molto da dove vuoi arrivare», disse il Gatto. «Non mi importa molto dove», disse Alice. «Allora non importa quale strada prendi», disse il Gatto.",
+      "edits": [
+        {
+          "id": "ai-mxlpjbnt-0",
+          "h": "ai",
+          "kind": "idiomatico",
+          "from": "«Allora non importa quale strada prendi»",
+          "to": "«Allora non ha importanza quale strada prendi»",
+          "why": "una frase più fluida",
+          "warn": null,
+          "st": "pend"
+        }
+      ],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "«Potresti dirmi, per favore, quale strada dovrei prendere da qui?». «Dipende molto da dove vuoi arrivare», disse il Gatto. «Non mi importa molto dove», disse Alice. «Allora non importa quale strada prendi», disse il Gatto.",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "4": {
+      "id": 4,
+      "base": "«Ma non voglio andare tra persone pazze», osservò Alice. «Oh, non puoi evitarlo», disse il Gatto: «siamo tutti pazzi qui. Io sono pazzo. Tu sei pazza». «Come fai a sapere che sono pazza?», disse Alice. «Devi esserlo», disse il Gatto, «altrimenti non saresti venuta qui».",
+      "edits": [
+        {
+          "id": "ai-mxlpjbnt-1",
+          "h": "ai",
+          "kind": "idiomatico",
+          "from": "Oh, non puoi evitarlo», disse il Gatto: «siamo tutti pazzi qui.",
+          "to": "Oh, non puoi evitarlo», disse il Gatto: «siamo tutti matti qui.",
+          "why": "mantenere coerenza con il termine 'matti' usato in altre parti",
+          "warn": null,
+          "st": "pend"
+        }
+      ],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "«Ma non voglio andare tra persone pazze», osservò Alice. «Oh, non puoi evitarlo», disse il Gatto: «siamo tutti pazzi qui. Io sono pazzo. Tu sei pazza». «Come fai a sapere che sono pazza?», disse Alice. «Devi esserlo», disse il Gatto, «altrimenti non saresti venuta qui».",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "5": {
+      "id": 5,
+      "base": "«Bene! Ho spesso visto un gatto senza sorriso», pensò Alice; «ma un sorriso senza gatto! È la cosa più curiosa che abbia mai visto in vita mia!»",
+      "edits": [],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "«Bene! Ho spesso visto un gatto senza sorriso», pensò Alice; «ma un sorriso senza gatto! È la cosa più curiosa che abbia mai visto in vita mia!»",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "6": {
+      "id": 6,
+      "base": "La porta conduceva direttamente a una grande cucina, che era piena di fumo da un'estremità all'altra: la Duchessa era seduta su uno sgabello a tre gambe nel mezzo, allattando un bambino; il cuoco si chinava sul fuoco, mescolando un grande calderone che sembrava essere pieno di zuppa. «C'è sicuramente troppo pepe in quella zuppa!», disse Alice a se stessa, per quanto potesse farlo mentre starnutiva.",
+      "edits": [
+        {
+          "id": "ai-mxlpjbnt-2",
+          "h": "ai",
+          "kind": "idiomatico",
+          "from": "che sembrava essere pieno di zuppa.",
+          "to": "che sembrava essere colmo di zuppa.",
+          "why": "una scelta di vocabolo più ricercata",
+          "warn": null,
+          "st": "pend"
+        }
+      ],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "La porta conduceva direttamente a una grande cucina, che era piena di fumo da un'estremità all'altra: la Duchessa era seduta su uno sgabello a tre gambe nel mezzo, allattando un bambino; il cuoco si chinava sul fuoco, mescolando un grande calderone che sembrava essere pieno di zuppa. «C'è sicuramente troppo pepe in quella zuppa!», disse Alice a se stessa, per quanto potesse farlo mentre starnutiva.",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "7": {
+      "id": 7,
+      "base": "",
+      "edits": [],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    },
+    "8": {
+      "id": 8,
+      "base": "",
+      "edits": [],
+      "handed": false,
+      "approved": false,
+      "manual": false,
+      "askedFor": "",
+      "sig": [],
+      "notes": [],
+      "chat": [],
+      "history": [],
+      "future": []
+    }
+  },
+  "chapters": {
+    "101": {
+      "titleIt": "Capitolo I — Giù nella tana del coniglio",
+      "chat": [],
+      "history": [
+        {
+          "at": "2026-12-13T10:34:58.343Z",
+          "who": "aiutante",
+          "what": "traduzione del capitolo",
+          "snap": {
+            "1": {
+              "base": "",
+              "edits": [],
+              "handed": false,
+              "approved": false,
+              "manual": false,
+              "askedFor": "",
+              "sig": []
+            },
+            "2": {
+              "base": "",
+              "edits": [],
+              "handed": false,
+              "approved": false,
+              "manual": false,
+              "askedFor": "",
+              "sig": []
+            }
+          }
+        }
+      ],
+      "future": []
+    },
+    "106": {
+      "titleIt": "Capitolo VI — Maiale e pepe",
+      "chat": [],
+      "history": [
+        {
+          "at": "2026-12-13T10:35:08.872Z",
+          "who": "aiutante",
+          "what": "traduzione del capitolo",
+          "snap": {
+            "3": {
+              "base": "",
+              "edits": [],
+              "handed": false,
+              "approved": false,
+              "manual": false,
+              "askedFor": "",
+              "sig": []
+            },
+            "4": {
+              "base": "",
+              "edits": [],
+              "handed": false,
+              "approved": false,
+              "manual": false,
+              "askedFor": "",
+              "sig": []
+            },
+            "5": {
+              "base": "",
+              "edits": [],
+              "handed": false,
+              "approved": false,
+              "manual": false,
+              "askedFor": "",
+              "sig": []
+            },
+            "6": {
+              "base": "",
+              "edits": [],
+              "handed": false,
+              "approved": false,
+              "manual": false,
+              "askedFor": "",
+              "sig": []
+            }
+          }
+        }
+      ],
+      "future": []
+    }
+  }
+}

@@ -20,26 +20,34 @@
       <span class="doc-title" id="docTitle">—</span>
       <span class="langs" id="langs"><b>EN</b> → <b>IT</b></span>
     </div>
+    <div class="modes" role="tablist" aria-label="Vista">
+      <button class="mode" data-mode="lavoro" aria-pressed="true">Lavoro</button>
+      <button class="mode" data-mode="bozze" aria-pressed="false">Bozze</button>
+    </div>
     <div class="spacer"></div>
-    <div class="prog">
+    <div class="prog" id="progBlock">
       <div class="bar"><div class="fill" id="progFill" style="width:0%"></div></div>
       <span class="txt" id="progTxt">0/0</span>
     </div>
     <span class="prov" id="prov">—</span>
     <button class="btn" id="structBtn">Struttura</button>
-    <button class="btn" id="memBtn">Memoria del libro</button>
-    <button class="btn" id="chatBtn">Chat</button>
-    <button class="btn primary" id="askBtn">Chiedi all’aiutante</button>
   </header>
 
-  <main class="workspace">
+  <main class="workspace" id="workspace">
     <aside class="rail">
-      <div class="rail-head"><span class="lbl">Struttura</span><span class="n" id="railN">0/0</span></div>
+      <div class="rail-head">
+        <span class="lbl" id="railLabel">Capitoli</span>
+        <span class="n" id="railN">0/0</span>
+      </div>
       <div class="rail-list tree" id="tree"></div>
+      <div class="rail-drafts" id="draftIndex" hidden>
+        <div class="rail-list" id="draftList"></div>
+        <div class="rail-foot" id="draftFoot"></div>
+      </div>
     </aside>
 
-    <section class="center">
-      <div class="panel">
+    <section class="center" id="center">
+      <div class="panel" id="srcPanel">
         <div class="panel-head">
           <span class="lbl">Originale</span>
           <span class="meta" id="srcMeta">—</span>
@@ -51,48 +59,56 @@
       <div class="panel" id="apPanel">
         <div class="panel-head">
           <span class="lbl" id="apLabel">Traduzione</span>
+          <span class="pill" id="chPill">Vuoto</span>
           <span class="meta push" id="apMeta"></span>
         </div>
-        <div class="ap-body"><div class="ap-text" id="apText" contenteditable="true" spellcheck="false"></div></div>
-        <div class="legend" id="legend"></div>
-        <div class="panel-foot">
-          <span class="note" id="apNote">Scrivi qui: salvo quando esci dalla casella.</span>
-          <button class="btn small" id="resetBtn">Ricomincia</button>
+        <div class="ap-body"><div class="ap-list" id="apList"></div></div>
+        <div class="panel-foot ch-foot" id="chFoot"></div>
+      </div>
+
+      <div class="panel" id="draftsPanel" hidden>
+        <div class="panel-head">
+          <span class="lbl">Bozze</span>
+          <span class="meta" id="drMeta"></span>
+          <span class="meta push" id="drWhere"></span>
         </div>
+        <div class="drafts-body" id="draftsBody"></div>
+        <div class="panel-foot dr-foot" id="drFoot"></div>
       </div>
     </section>
 
     <aside class="side" id="side">
       <div class="side-head">
         <div class="side-tabs" role="tablist" aria-label="Pannello laterale">
-          <button class="stab" data-side="para" role="tab" aria-pressed="true">Il paragrafo</button>
-          <button class="stab" data-side="mem" role="tab" aria-pressed="false">Memoria</button>
+          <button class="stab" data-side="chat" role="tab" aria-pressed="true">Chat</button>
+          <button class="stab" data-side="mem" role="tab" aria-pressed="false">Memoria del libro</button>
+          <button class="stab" data-side="hist" role="tab" aria-pressed="false">Registro di modifiche</button>
         </div>
-        <span class="pill todo" id="apPill">Vuoto</span>
       </div>
       <div class="side-body">
-        <div class="side-pane" id="sidePara">
-          <div class="side-hint" id="sideHint"></div>
-          <div id="sideChecks"></div>
-          <div id="sideNotes"></div>
-          <div id="sideHist"></div>
+        <div class="side-pane" id="sideChat">
+          <div class="dock-head">
+            <span class="dock-where" id="dockWhere"></span>
+            <span class="dock-hint">Invio invia · Maiusc+Invio va a capo</span>
+          </div>
+          <div class="dock-body" id="dockBody"></div>
+          <div class="composer">
+            <div class="quote" id="quote" hidden>
+              <div class="q-lbl">La tua richiesta parla di questa parte</div>
+              <div class="q-t" id="quoteText"></div>
+              <div class="q-w"><span id="quoteWhere"></span><button class="px" id="quoteClose" aria-label="Togli la citazione">✕</button></div>
+            </div>
+            <div class="dock-foot" id="dockFoot"></div>
+          </div>
         </div>
         <div class="side-pane" id="sideMem" hidden></div>
+        <div class="side-pane" id="sideLog" hidden>
+          <div class="side-hint" id="sideHint"></div>
+          <div id="sideHist"></div>
+        </div>
       </div>
       <div class="side-foot" id="integFoot"></div>
     </aside>
-
-    <section class="dock" id="dock" aria-label="Chat con l’aiutante">
-      <div class="dock-grip" id="dockGrip" role="separator" tabindex="0" aria-orientation="vertical"
-        aria-label="Larghezza della chat: trascina, doppio clic per chiudere"></div>
-      <div class="dock-head">
-        <span class="dock-title">Chat</span>
-        <span class="dock-where" id="dockWhere"></span>
-        <span class="dock-hint">Invio invia · Maiusc+Invio va a capo</span>
-      </div>
-      <div class="dock-body" id="dockBody"></div>
-      <div class="dock-foot" id="dockFoot"></div>
-    </section>
   </main>
 </div>
 
@@ -107,19 +123,14 @@
   </div>
 </div>
 
-<div class="selbar" id="selBar" hidden>
-  <div class="sb-head">
-    <i></i><b>Chiedi su questa parte</b>
-    <span class="sb-where" id="sbWhere"></span>
-    <button class="px" id="sbClose" aria-label="Chiudi">✕</button>
-  </div>
-  <div class="sb-sel" id="sbSel"></div>
-  <textarea class="sb-q" id="sbQ" rows="2" placeholder="Domanda facoltativa. Esempio: si può rendere meglio in italiano?"></textarea>
-  <div class="sb-row"><button class="btn small primary" id="sbGo">Chiedi all’aiutante</button></div>
-  <div class="sb-out" id="sbOut" hidden></div>
-</div>
-
 <div class="pop" id="pop" role="dialog" aria-label="Proposte"></div>
+<div class="selbar" id="selbar" hidden>
+  <div class="sb-t" id="sbText"></div>
+  <div class="sb-a">
+    <button class="btn small" id="sbNo">Annulla selezione</button>
+    <button class="btn small primary" id="sbYes">Manda al prompt</button>
+  </div>
+</div>
 <div class="toasts" id="toasts"></div>
 
 <script src="/app.js"></script>
