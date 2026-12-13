@@ -2,17 +2,19 @@
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const STATUS = { empty: "Vuoto", draft: "Bozza", ready: "Pronto", handed: "Consegnato", approved: "Approvato" };
-const PILL = { empty: "todo", draft: "draft", ready: "ready", handed: "handed", approved: "approved" };
+const STATUS = { empty: "Vuoto", parziale: "Parziale", revisione: "In revisione", pronto: "Pronto", handed: "Nelle bozze", approved: "Approvato" };
+const PILL = { empty: "todo", parziale: "warn", revisione: "draft", pronto: "ready", handed: "handed", approved: "approved" };
 const KIND = { letterale: "letterale", idiomatico: "idiomatico", voce: "voce" };
+const LABEL = { pend: "aperta", acc: "accettata", rej: "rifiutata", sup: "superata" };
 
 let P = null;
-let V = null;
-let cur = 1;
-let asking = false;
-let askSeq = 0;
-let dcTimer = 0;
+let CH = null;
+let DR = null;
+let MODE = "lavoro";
+let QUOTE = null;
+let busy = false;
 const closed = new Set();
+const PARA = new Map();
 
 async function api(path, body) {
   const opts = body === undefined
@@ -34,326 +36,926 @@ function toast(msg) {
   t.className = "toast";
   t.textContent = msg;
   $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), 3000);
+  setTimeout(() => t.remove(), 3200);
 }
 
-/* ------------------------------------------------------------ avvio */
+/* --------------------------------------------------------------- avvio */
 
-function firstParagraph(chapters) {
-  for (const c of chapters || []) {
-    if (c.paragraphs.length) return c.paragraphs[0].id;
-    for (const s of c.subs) if (s.paragraphs.length) return s.paragraphs[0].id;
-  }
-  return null;
+function flatUnits() {
+  const out = [];
+  const walk = n => { out.push(n); (n.subs || []).forEach(walk); };
+  (P && P.chapters ? P.chapters : []).forEach(walk);
+  return out;
+}
+
+function firstUnitId(units) {
+  const u = (units || flatUnits()).find(x => x.total > 0) || (units || flatUnits())[0];
+  return u ? u.id : null;
+}
+
+function bookStarted() {
+  const p = P && P.chaptersProgress ? P.chaptersProgress : {};
+  return (p.working || 0) + (p.handed || 0) + (p.approved || 0) > 0;
 }
 
 async function boot() {
   try {
     P = await api("/api/project");
-    const id = firstParagraph(P.chapters);
-    if (id === null) {
-      renderTop();
-      renderTree();
-      renderDock();
-      toast("Nessun paragrafo. Apri «Struttura» e importa un testo.");
-      return;
-    }
-    cur = id;
+    MODE = location.hash.startsWith("#/bozze") ? "bozze" : "lavoro";
     renderTop();
+    renderModes();
     renderTree();
-    await select(cur);
+    const units = flatUnits();
+    const saved = Number(localStorage.getItem("ct.unit"));
+    const id = units.some(u => Number(u.id) === saved) ? saved : firstUnitId(units);
+    if (id !== null) await openUnit(id);
+    else {
+      renderCenter();
+      toast("Nessun capitolo. Apri «Struttura» e importa un testo.");
+    }
     loadMem(true).then(renderMem, e => toast(e.message));
+    if (MODE === "bozze") await showDrafts();
   } catch (e) {
     toast(e.message);
   }
 }
 
-async function select(id) {
-  cur = id;
+async function refreshProject() {
+  P = await api("/api/project");
+  renderTop();
+  renderTree();
+}
+
+async function openUnit(id) {
   closePop();
   try {
-    const d = await api(`/api/paragraphs/${id}`);
-    V = d.paragraph;
-    render();
-    renderDock();
+    CH = await api(`/api/chapters/${id}`);
   } catch (e) {
     toast(e.message);
     return;
   }
+  try { localStorage.setItem("ct.unit", String(id)); } catch { /* memoria del browser non disponibile */ }
+  renderAll();
+  if (MODE === "lavoro") maybeAutoTranslate();
 }
 
-async function refresh() {
-  try {
-    P = await api("/api/project");
-    renderTop();
-    renderTree();
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function act(path, body = {}) {
-  try {
-    const d = await api(path, body);
-    if (d.paragraph) V = d.paragraph;
-    await refresh();
-    return d;
-  } catch (e) {
-    toast(e.message);
-    return null;
-  }
-}
-
-/* ------------------------------------------------------------ testata */
-
-function totals() {
-  let approved = 0, total = 0;
-  (P.chapters || []).forEach(c => { approved += c.approved; total += c.total; });
-  return { approved, total };
-}
-
-function render() {
-  if (!V) return;
+function renderAll() {
   renderTop();
   renderTree();
   renderCenter();
   renderSide();
+  renderDock();
 }
 
+/* Il prossimo capitolo in ordine, se il libro è già iniziato, si traduce da solo. */
+async function maybeAutoTranslate() {
+  if (!CH || CH.status !== "empty" || !bookStarted() || busy) return;
+  const next = flatUnits().find(u => u.status === "empty");
+  if (!next || Number(next.id) !== Number(CH.id)) return;
+  await translateChapter();
+}
+
+/* ------------------------------------------------------------- testata */
+
 function renderTop() {
+  if (!P) return;
   $("#docTitle").textContent = P.title;
   $("#langs").innerHTML = `<b>${esc(P.from)}</b> → <b>${esc(P.to)}</b>`;
   $("#prov").textContent = P.provider === "stub" ? "demo" : (P.provider || "");
-  const t = totals();
-  $("#progTxt").innerHTML = `<b>${t.approved}</b>/${t.total}`;
-  $("#progFill").style.width = t.total ? `${(t.approved / t.total) * 100}%` : "0%";
-  $("#railN").textContent = `${t.approved}/${t.total}`;
-
-  const b = $("#askBtn");
-  b.textContent = asking ? "Sto chiedendo…" : (V && V.text ? "Chiedi di nuovo" : "Chiedi all’aiutante");
-  b.disabled = asking || !V || V.handed || V.approved;
+  const cp = P.chaptersProgress || { approved: 0, total: 0 };
+  $("#progTxt").innerHTML = `<b>${cp.approved}</b>/${cp.total} ✓`;
+  $("#progFill").style.width = cp.total ? `${(cp.approved / cp.total) * 100}%` : "0%";
+  $("#railN").textContent = `${cp.approved}/${cp.total}`;
+  document.querySelectorAll("[data-mode]").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.mode === MODE)));
 }
 
-/* ------------------------------------------------------------ albero */
-
-function leafHtml(p) {
-  const st = p.approved ? "approved" : p.status === "handed" ? "handed" : p.status === "draft" ? "draft" : "";
-  return `<button class="leaf" data-pid="${p.id}" aria-current="${p.id === cur}">
-    <span class="i">${String(p.id).padStart(2, "0")}</span>
-    <span class="nm">${esc(p.label || "Senza testo")}</span>
-    <span class="st ${st}"></span>
-  </button>`;
+function renderModes() {
+  const bozze = MODE === "bozze";
+  $("#center").classList.toggle("bozze", bozze);
+  $("#srcPanel").hidden = bozze;
+  $("#apPanel").hidden = bozze;
+  $("#draftsPanel").hidden = !bozze;
+  $("#tree").hidden = bozze;
+  $("#draftIndex").hidden = !bozze;
+  $("#workspace").classList.toggle("drafts", bozze);
+  document.querySelectorAll("[data-mode]").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.mode === MODE)));
 }
 
-function nodeHtml(n, depth) {
-  const open = !closed.has(n.id);
-  const kids = [
-    ...n.subs.map(s => nodeHtml(s, depth + 1)),
-    ...n.paragraphs.map(leafHtml)
-  ].join("");
-  return `<div class="node d${depth}">
-    <button class="nh" data-toggle="${n.id}" aria-expanded="${open}">
-      <span class="car">${open ? "▾" : "▸"}</span>
-      <span class="nm">${esc(n.title)}</span>
+async function setMode(mode) {
+  if (mode === MODE) return;
+  MODE = mode;
+  renderModes();
+  if (MODE === "bozze") {
+    await showDrafts();
+  } else {
+    renderTree();
+    renderCenter();
+    renderSide();
+    renderDock();
+  }
+  renderTop();
+}
+
+/* ---------------------------------------------------------------- albero */
+
+function unitRow(n, depth) {
+  const open = !closed.has(String(n.id));
+  const on = CH && Number(CH.id) === Number(n.id);
+  const label = n.titleIt || n.title;
+  return `<div class="unit d${depth}${on ? " on" : ""}">
+    <button class="unit-h" data-unit="${n.id}" aria-current="${on}" title="${esc(n.title)}">
+      <span class="car" data-toggle-unit="${n.id}">${n.total ? (open ? "▾" : "▸") : ""}</span>
+      <span class="nm">${esc(label)}</span>
       <span class="c">${n.approved}/${n.total}</span>
       <i class="dot ${n.status}"></i>
     </button>
-    <div class="kids" ${open ? "" : "hidden"}>${kids}</div>
+    <div class="kids" ${open ? "" : "hidden"}>${(n.subs || []).map(s => unitRow(s, depth + 1)).join("")}</div>
   </div>`;
 }
 
 function renderTree() {
-  const el = $("#tree");
-  el.innerHTML = (P.chapters || []).map(c => nodeHtml(c, 0)).join("")
-    || `<div class="tree-empty">Nessun capitolo.</div>`;
+  if (!P) return;
+  const tree = $("#tree");
+  const top = tree.scrollTop;
+  tree.innerHTML = (P.chapters || []).map(c => unitRow(c, 0)).join("")
+    || `<div class="tree-empty">Nessun capitolo. Apri «Struttura» e importa un testo.</div>`;
+  tree.scrollTop = top;
 }
 
-$("#tree").addEventListener("click", ev => {
-  const tog = ev.target.closest("[data-toggle]");
-  if (tog) {
-    const id = tog.dataset.toggle;
-    if (closed.has(id)) closed.delete(id); else closed.add(id);
-    renderTree();
+/* ------------------------------------------------------- pannello originale */
+
+function renderSource() {
+  const el = $("#srcText");
+  if (!CH) {
+    el.innerHTML = `<div class="tree-empty">Nessun capitolo scelto.</div>`;
     return;
   }
-  const leaf = ev.target.closest("[data-pid]");
-  if (leaf) select(Number(leaf.dataset.pid));
-});
+  el.innerHTML = CH.paragraphs.map(p => `<div class="src-block" data-srcpid="${p.id}">
+      <span class="sb-n">${String(p.id).padStart(2, "0")}</span>
+      <div class="sb-body">${String(p.source || "").split("\n").map(t => `<p>${esc(t)}</p>`).join("")}</div>
+    </div>`).join("") || `<div class="tree-empty">Questo capitolo non ha paragrafi.</div>`;
+  $("#srcMeta").textContent = `${CH.paragraphs.length} ${CH.paragraphs.length === 1 ? "paragrafo" : "paragrafi"} · ${CH.words} parole`;
+  $("#srcWhere").textContent = CH.titleIt || "";
+}
 
-/* ------------------------------------------------------------ centro */
+/* ------------------------------------------------------ pannello traduzione */
 
-function segsHtml(v) {
+/* Colori: grigio = proposta in attesa, verde = proposta accettata,
+ *  rosso = proposta rifiutata. */
+function segsHtml(v, draft = false) {
   return v.segs.map(s => {
-    if (!s.src && !s.pend) return esc(s.t);
-    const cls = ["w", s.src ? P.helpers[s.src].cls : P.helpers.ai.cls];
-    if (s.pend) cls.push("pend");
-    const attr = s.pend && s.ids ? ` data-ids="${s.ids.join(",")}"` : s.editId ? ` data-eid="${s.editId}"` : "";
+    if (!s.src && !s.pend && !s.st) return esc(s.t);
+    // Nelle Bozze restano solo le due decisioni: verde e rosso.
+    if (draft && s.st !== "acc" && s.st !== "rej") return esc(s.t);
+    const cls = ["w", s.src ? ((P.helpers[s.src] || P.helpers.ai).cls) : P.helpers.ai.cls];
+    if (s.st === "pend") cls.push("pend");
+    else if (s.st === "acc") cls.push("acc");
+    else if (s.st === "rej") cls.push("rej");
+    let attr = "";
+    if (s.ids && s.ids.length) attr = ` data-ids="${s.ids.join(",")}"`;
+    else if (s.rids && s.rids.length) attr = ` data-rids="${s.rids.join(",")}"`;
+    else if (s.editId) attr = ` data-eid="${s.editId}"`;
+    // Parte colorata da una scelta già assorbita: non ha più una proposta,
+    //  ma resta cliccabile e mostra la finestra.
+    else attr = ` data-sig="1"`;
     return `<span class="${cls.join(" ")}"${attr}>${esc(s.t)}</span>`;
   }).join("");
 }
 
-function renderCenter() {
-  const p = V.where || null;
-  const src = $("#srcText");
-  const srcBlock = findSource(V.id);
-  src.innerHTML = srcBlock.split("\n").map(t => `<p>${esc(t)}</p>`).join("");
-  $("#srcMeta").textContent = `par. ${V.id} · ${srcBlock.trim().split(/\s+/).filter(Boolean).length} parole`;
-  $("#srcWhere").textContent = p ? [p.chapter, p.sub].filter(Boolean).join(" › ") : "";
-  $("#apMeta").textContent = `${V.words} parole${V.manual ? " · toccato da te" : ""}`;
-  $("#apLabel").textContent = V.approved ? "Traduzione approvata" : "Traduzione";
-
-  const ap = $("#apText");
-  ap.innerHTML = V.text ? segsHtml(V) : "";
-  ap.dataset.ph = asking
-    ? "L’aiutante sta scrivendo la prima versione…"
-    : "L’aiutante scrive quando lo chiedi. Puoi anche scrivere qui.";
-  ap.setAttribute("contenteditable", "true");
-
-  $("#apNote").textContent = V.approved
-    ? "Approvato. Puoi correggere a mano: salvo quando esci dalla casella."
-    : V.handed
-      ? "È nell’editor. Puoi correggere anche qui: salvo quando esci dalla casella."
-      : "Scrivi qui: salvo quando esci dalla casella.";
-
-  let n = 0;
-  V.segs.forEach(s => { if (s.src) n++; });
-  $("#legend").innerHTML = `<span class="lg ${n ? "" : "off"}" style="--c:${P.helpers.ai.color}"><i></i>Aiutante${n ? ` ${n}` : ""}</span>
-    <span class="note" style="margin-left:auto">una firma sola: l’aiutante propone, tu decidi</span>`;
-}
-
-function findSource(id) {
-  for (const c of P.chapters) {
-    for (const s of c.subs) {
-      const hit = s.paragraphs.find(p => p.id === id);
-      if (hit) return hit.source || "";
-    }
-    const hit = c.paragraphs.find(p => p.id === id);
-    if (hit) return hit.source || "";
-  }
-  return "";
-}
-
-/* ------------------------------------------------------------ aiutante */
-
-const LABEL = { pend: "aperta", acc: "accettata", rej: "rifiutata", sup: "superata" };
-
-function item(e) {
-  return `<div class="pitem ${e.st === "acc" ? "ok" : e.st === "rej" || e.st === "sup" ? "no" : ""}">
-    <div class="pt"><b>${esc(e.from)}</b> → <b>${esc(e.to)}</b></div>
-    <div class="pw2"><span class="tag">${KIND[e.kind] || "idiomatico"}</span> ${esc(e.why || "")}</div>
-    ${e.warn ? `<div class="warn">! ${esc(e.warn)}</div>` : ""}
-    <div class="pr">${e.st === "pend"
-      ? `<button class="btn small okb" data-acc="${e.id}" ${e.warn ? "disabled" : ""}>✓ Accetta</button><button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>`
-      : `<span class="tag">${LABEL[e.st]}</span>${e.st === "acc" || e.st === "rej"
-        ? `<button class="btn small" data-undecide="${e.id}" title="Rimetti la proposta in attesa">↶ Annulla la decisione</button>` : ""}`}</div>
+function paraBlock(p, ph) {
+  return `<div class="ap-block" data-apid="${p.id}">
+    <div class="ap-h"><span class="ap-n">${String(p.id).padStart(2, "0")}</span>
+      <span class="meta">${p.words} ${p.words === 1 ? "parola" : "parole"}</span>
+      ${p.open ? `<span class="tag">${p.open} ${p.open === 1 ? "proposta" : "proposte"}</span>` : ""}</div>
+    <div class="ap-text" contenteditable="true" spellcheck="false" data-pid="${p.id}" data-ph="${esc(ph)}">${p.text ? segsHtml(p) : ""}</div>
   </div>`;
 }
 
-$("#sideNotes").addEventListener("click", ev => {
-  const a = ev.target.closest("[data-acc]");
-  const r = ev.target.closest("[data-rej]");
-  const u = ev.target.closest("[data-undecide]");
-  const na = ev.target.closest("[data-note-acc]");
-  const nr = ev.target.closest("[data-note-rej]");
-  if (a) decideEdit(a.dataset.acc, "accept");
-  if (r) decideEdit(r.dataset.rej, "reject");
-  if (u) decideEdit(u.dataset.undecide, "undo");
-  if (na) noteAct(na.dataset.noteAcc, "apply");
-  if (nr) noteAct(nr.dataset.noteRej, "dismiss");
-});
-
-$("#sideHist").addEventListener("click", ev => {
-  const b = ev.target.closest("[data-hist]");
-  if (b) undoTo(Number(b.dataset.hist) + 1);
-});
-
-async function noteAct(noteId, move) {
-  const d = await act(`/api/paragraphs/${cur}/note`, { noteId, action: move });
-  if (!d) return;
-  render();
-  toast(move === "apply" ? "Proposta applicata." : "Proposta ignorata.");
+function renderTranslations() {
+  const list = $("#apList");
+  if (!CH) { list.innerHTML = ""; return; }
+  PARA.clear();
+  CH.paragraphs.forEach(p => PARA.set(p.id, p));
+  const ph = busy ? "L'aiutante sta traducendo…" : "Nessun testo. Scrivi qui, oppure traduci il capitolo.";
+  const title = CH.titleIt || CH.title;
+  list.innerHTML = `<div class="ch-title" id="chTitle" contenteditable="true" spellcheck="false"
+      data-ph="Titolo del capitolo">${esc(title)}</div>
+    ${CH.status === "empty" && busy ? `<div class="ch-wait"><span class="dotp"></span>Traduco il capitolo (${CH.paragraphs.length} paragrafi)…</div>` : ""}
+    ${CH.paragraphs.map(p => paraBlock(p, ph)).join("")}`;
+  $("#apMeta").textContent = `${CH.counts.translated}/${CH.counts.paragraphs} paragrafi · ${CH.words} parole`;
+  $("#apLabel").textContent = "Traduzione";
+  const pill = $("#chPill");
+  pill.textContent = STATUS[CH.status] || "Vuoto";
+  pill.className = `pill ${PILL[CH.status] || "todo"}`;
 }
 
-/* ------------------------------------------------------------ il paragrafo */
-
-const NST = { pend: "proposta", info: "risposta", app: "applicata", no: "ignorata" };
-
-function notesHtml() {
-  const list = (V.notes || []).filter(n => n.answer);
-  if (!list.length) return "";
-  return `<div class="sec"><div class="sec-h"><span>Domande</span><span class="sec-n">${list.length}</span></div>`
-    + list.slice().reverse().slice(0, 6).map(n => `<div class="nitem">
-      <div class="nq"><b>«${esc(n.selection)}»</b> ${esc(n.question || "")}</div>
-      <div class="na">${esc(n.answer)}</div>
-      ${n.from ? `<div class="npp"><div class="pt">${esc(n.from)} → <b>${esc(n.to)}</b></div>
-        ${n.st === "pend" ? `<button class="btn small okb" data-note-acc="${n.id}">✓ Applica</button>
-          <button class="btn small" data-note-rej="${n.id}">✕ Ignora</button>`
-          : `<span class="nst">${NST[n.st] || n.st}</span>`}</div>` : ""}
-    </div>`).join("") + `</div>`;
+function renderCenter() {
+  renderSource();
+  renderTranslations();
+  renderFoot();
 }
 
-function renderSide() {
-  const pill = $("#apPill");
-  pill.textContent = STATUS[V.status] || "Vuoto";
-  pill.className = `pill ${PILL[V.status] || "todo"}`;
+/* ---------------------------------------------------------- piè del capitolo */
 
-  $("#sideHint").innerHTML = asking
-    ? `<span class="dotp"></span>L’aiutante sta scrivendo…`
-    : V.open > 0
-      ? `<span class="dotp"></span>${V.open} ${V.open === 1 ? "proposta nel testo" : "proposte nel testo"}: punta una parte colorata.`
-      : V.text
-        ? "Nessuna proposta aperta. «Chiedi di nuovo» ne chiede altre."
-        : "Nessun testo. Chiedi la prima versione, oppure scrivi qui.";
+function renderFoot() {
+  const foot = $("#chFoot");
+  if (!CH) { foot.innerHTML = ""; return; }
+  const st = CH.status;
+  const open = CH.open;
+  const missing = CH.paragraphs.filter(p => !String(p.text || "").trim()).map(p => p.id);
+  let note = "";
+  let buttons = "";
 
-  const checks = V.checks || [];
-  const bad = checks.filter(c => !c.ok);
-  $("#sideChecks").innerHTML = `<div class="sec">
-    <div class="sec-h"><span>Controlli</span><span class="sec-n">${bad.length ? `${bad.length} da guardare` : "tutto ok"}</span></div>
-    ${bad.map(c => `<div class="icheck no"><i>!</i><div><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></div></div>`).join("")
-    || `<div class="icheck ok"><i>✓</i><div><b>Nessun avviso</b><span>${checks.length} controlli a posto.</span></div></div>`}
-    </div>`;
-
-  $("#sideNotes").innerHTML = notesHtml();
-
-  const hist = $("#sideHist");
-  if (hist) hist.innerHTML = histHtml();
-
-  const foot = $("#integFoot");
-  const tools = `<div class="foot-row">
-      <button class="btn small" id="undoBtn" ${V.canUndo ? "" : "disabled"} title="Annulla l’ultima azione">↶ Annulla</button>
-      <button class="btn small" id="redoBtn" ${V.canRedo ? "" : "disabled"} title="Ripeti l’azione annullata">↷ Ripeti</button>
-      ${V.open ? `<button class="btn small" id="accAllBtn" title="Accetta tutte le proposte senza avvisi">✓ Tutte</button>
-        <button class="btn small" id="rejAllBtn" title="Rifiuta tutte le proposte aperte">✕ Tutte</button>` : ""}
-    </div>`;
-
-  let main = "";
-  if (V.approved) {
-    main = `<span class="h2">Approvato. Puoi correggere a mano o riaprire.</span>
-      <button class="btn small" id="reopenBtn">↺ Riapri il paragrafo</button>`;
-  } else if (V.handed) {
-    main = `<button class="btn small primary" id="approveBtn">✓ Approva il paragrafo</button>
-      <button class="btn small" id="reopenBtn">Riapri le decisioni</button>`;
-  } else if (!V.text) {
-    main = `<button class="btn small primary" id="firstBtn">✎ Scrivi la prima versione</button>
-      <span class="h2">L’aiutante scrive solo se lo chiedi.</span>`;
-  } else {
-    const block = V.open > 0;
-    main = `<button class="btn small primary" id="handoffBtn" ${block ? "disabled" : ""}>✓ Passa all’editor</button>
-      <span class="h2">${block ? "Prima decidi le proposte nel testo." : "Poi approvi."}</span>`;
+  if (st === "empty") {
+    note = busy ? "Traduco il capitolo…" : "Nessun testo. L’aiutante traduce quando lo chiedi.";
+    buttons = `<button class="btn small primary" id="chGo" ${busy ? "disabled" : ""}>Traduci il capitolo</button>`;
+  } else if (st === "parziale") {
+    note = `Mancano i paragrafi ${missing.join(", ")}.`;
+    buttons = `<button class="btn small primary" id="chRetry" ${busy ? "disabled" : ""}>Riprova i mancanti</button>
+      <button class="btn small" id="chAgain" ${busy ? "disabled" : ""}>Traduci di nuovo</button>`;
+  } else if (st === "revisione" || st === "pronto") {
+    note = open
+      ? `${open} ${open === 1 ? "proposta aperta" : "proposte aperte"} su ${CH.paragraphs.filter(p => p.open).length} ${CH.paragraphs.filter(p => p.open).length === 1 ? "paragrafo" : "paragrafi"}. Punta una parte colorata.`
+      : "Nessuna proposta aperta.";
+    const rejBtn = open ? `<button class="btn small" id="chRejAll">Rifiuta tutte</button>` : "";
+    buttons = `${rejBtn}
+      <button class="btn small" id="chAgain" ${busy ? "disabled" : ""}>Traduci di nuovo</button>
+      <button class="btn small primary" id="chClose" ${open ? "disabled" : ""}
+        title="${open ? "Prima decidi le proposte aperte" : "Il capitolo passa nelle bozze"}">Chiudi la revisione</button>`;
+  } else if (st === "handed") {
+    note = "Nelle bozze: l’approvazione finale si dà nella vista Bozze.";
+    buttons = `<button class="btn small" id="chReopen">Riapri la revisione</button>`;
+  } else if (st === "approved") {
+    note = "Capitolo approvato.";
+    buttons = `<button class="btn small" id="chReopen">Riapri la revisione</button>`;
   }
 
-  foot.innerHTML = tools + main;
-  $("#undoBtn").onclick = () => undoAct("undo");
-  $("#redoBtn").onclick = () => undoAct("redo");
-  if ($("#accAllBtn")) $("#accAllBtn").onclick = () => decideAllAct("accept");
-  if ($("#rejAllBtn")) $("#rejAllBtn").onclick = () => decideAllAct("reject");
-  if ($("#firstBtn")) $("#firstBtn").onclick = () => runAsk(cur, true);
-  if ($("#approveBtn")) $("#approveBtn").onclick = approvePara;
-  if ($("#reopenBtn")) $("#reopenBtn").onclick = () => handoffAct("reopen");
-  if ($("#handoffBtn") && !$("#handoffBtn").disabled) $("#handoffBtn").onclick = () => handoffAct("handoff");
+  const nextLink = open > 0 && (st === "revisione" || st === "pronto")
+    ? ` <button class="linkbtn" id="chNext">Vai alla prossima →</button>`
+    : "";
+  const legend = (st === "revisione" || st === "pronto")
+    ? `<div class="legend" id="chLegend">
+        <span class="lg" style="--c:rgba(29,26,23,.35)" title="Proposta in attesa di una decisione"><i></i>Proposta in attesa</span>
+        <span class="lg" style="--c:#aa3428" title="Proposta rifiutata: il testo resta quello di prima, mantenuto intatto"><i></i>Proposta rifiutata</span>
+        <span class="lg" style="--c:#1f6e46" title="Proposta accettata: il testo è sostituito con quello della proposta"><i></i>Proposta accettata</span>
+      </div>`
+    : "";
+  foot.innerHTML = `${legend}<div class="ch-note" id="chNote">${esc(note)}${nextLink}</div><div class="ch-acts">${buttons}</div>`;
+
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  on("#chGo", () => translateChapter());
+  on("#chRetry", () => translateChapter(missing));
+  on("#chAgain", () => translateChapter());
+  on("#chClose", () => chapterAct("handoff"));
+  on("#chReopen", () => chapterAct("reopen"));
+  on("#chRejAll", () => chapterAct("reject-all"));
+  on("#chNext", () => goNextProposal());
 }
 
-/* ------------------------------------------------ registro e annulla */
+async function chapterAct(what) {
+  try {
+    const d = await api(`/api/chapters/${CH.id}/${what}`, {});
+    CH = d;
+    await refreshProject();
+    renderAll();
+    if (MODE === "bozze") await showDrafts();
+    toast(what === "handoff" ? "Capitolo nelle bozze."
+      : what === "reopen" ? "Revisione riaperta."
+        : `Proposte rifiutate: ${d.rejected}.`);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function goNextProposal() {
+  const block = [...document.querySelectorAll("#apList .ap-block")].find(b => b.querySelector(".w.pend"));
+  if (!block) return;
+  block.scrollIntoView({ block: "center", behavior: "smooth" });
+  block.classList.add("flash");
+  setTimeout(() => block.classList.remove("flash"), 1200);
+}
+
+async function translateChapter(ids) {
+  if (!CH || busy) return;
+  busy = true;
+  renderTranslations();
+  renderFoot();
+  try {
+    const d = await api(`/api/chapters/${CH.id}/translate`, ids ? { ids } : {});
+    CH = d;
+    await refreshProject();
+    renderAll();
+    if (d.missing && d.missing.length) toast(`Mancano i paragrafi ${d.missing.join(", ")}. Riprova.`);
+    else toast(d.provider === "demo" ? "Traduzione demo pronta." : `Capitolo tradotto da ${d.provider}.`);
+  } catch (e) {
+    toast(e.message);
+    try { CH = await api(`/api/chapters/${CH.id}`); } catch { /* il capitolo resta com'era */ }
+  } finally {
+    busy = false;
+    renderCenter();
+    renderSide();
+    renderDock();
+  }
+}
+
+/* ------------------------------------------------------- proposte nel testo */
+
+function spanTarget(el) {
+  const span = el.closest("[data-ids],[data-rids],[data-eid],[data-sig]");
+  if (!span) return null;
+  const ids = span.dataset.ids ? span.dataset.ids.split(",")
+    : span.dataset.rids ? span.dataset.rids.split(",")
+      : span.dataset.eid ? [span.dataset.eid]
+        : [];
+  const blk = span.closest("[data-apid]");
+  const pid = blk ? Number(blk.dataset.apid) : null;
+  return { span, ids, pid };
+}
+
+function openPop(ids, anchor, pid, readonly = false) {
+  const view = PARA.get(Number(pid));
+  if (!view) return;
+  const edits = ids.map(id => (view.edits || []).find(e => e.id === id)).filter(Boolean);
+  const pend = edits.filter(e => e.st === "pend");
+  const pop = $("#pop");
+  /* Ogni parte colorata risponde sempre con i tre bottoni. Lo stato attuale
+   *  resta indicato dal tag e dal bottone spento. Nelle Bozze i bottoni sono
+   *  spenti: per cambiare una decisione si riapre la revisione. */
+  const acts = e => `<div class="pr">
+    <button class="btn small" data-undecide="${e.id}" title="Rimetti la proposta in attesa" ${readonly || e.st === "pend" ? "disabled" : ""}>↶ In attesa</button>
+    <button class="btn small" data-rej="${e.id}" ${readonly || e.st === "rej" ? "disabled" : ""}>✕ Rifiuta</button>
+    <button class="btn small okb" data-acc="${e.id}" ${readonly || e.st === "acc" || e.warn ? "disabled" : ""}>✓ Approva</button>
+  </div>`;
+  const body = edits.length
+    ? `<div class="pw">«${esc(edits[0].from)}»</div>
+      ${edits.map(e => `<div class="prop">
+      <div class="av" style="--c:${P.helpers[e.h].color}">${P.helpers[e.h].sign}</div>
+      <div>
+        <div class="pn">${esc(P.helpers[e.h].name)} <span class="tag">${KIND[e.kind] || "idiomatico"} · ${LABEL[e.st]}</span></div>
+        <div class="pt">${esc(e.to)}</div>
+        <div class="pw2">${esc(e.why || "")}</div>
+        ${e.warn ? `<div class="warn">! ${esc(e.warn)}</div>` : ""}
+        ${acts(e)}
+      </div></div>`).join("")}
+      <div class="pf">${readonly ? "Nelle bozze il testo si corregge a mano. Per decidere, riapri la revisione." : "Solo il tuo clic cambia il testo."}</div>`
+    : `<div class="pw">«${esc(anchor.textContent || "")}»</div>
+      <div class="prop"><div><div class="pw2">Questa modifica è già nel testo e non ha più una proposta da decidere.</div>
+      <div class="pr">
+        <button class="btn small" data-undecide="" disabled>↶ In attesa</button>
+        <button class="btn small" data-rej="" disabled>✕ Rifiuta</button>
+        <button class="btn small okb" data-acc="" disabled>✓ Approva</button>
+      </div></div></div>
+      <div class="pf">${readonly ? "Nelle bozze il testo si corregge a mano. Per decidere, riapri la revisione." : "Solo il tuo clic cambia il testo."}</div>`;
+  pop.innerHTML = `<button class="px" aria-label="Chiudi">✕</button>
+    <div class="ph"><i style="--c:${P.helpers.ai.color}"></i>${esc(P.helpers.ai.short)}
+      <span class="tag">${edits.length ? (pend.length ? `${pend.length} ${pend.length === 1 ? "proposta" : "proposte"}` : LABEL[edits[0].st]) : "già accettata"}</span></div>
+    ${body}`;
+
+  pop.classList.add("on");
+  const r = anchor.getBoundingClientRect();
+  const w = Math.min(340, innerWidth - 20);
+  pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  const h = pop.offsetHeight;
+  pop.style.top = `${r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8}px`;
+
+  pop.querySelector(".px").onclick = closePop;
+  pop.querySelectorAll("[data-acc]").forEach(b => b.onclick = () => decideEdit(b.dataset.acc, "accept", pid));
+  pop.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => decideEdit(b.dataset.rej, "reject", pid));
+  pop.querySelectorAll("[data-undecide]").forEach(b => b.onclick = () => { if (b.dataset.undecide) decideEdit(b.dataset.undecide, "undo", pid); });
+}
+
+/* La stessa finestra vale nelle Bozze, per le sole parti rosse e verdi. */
+function hoverProposal(list, readonly) {
+  list.addEventListener("mouseover", ev => {
+    const t = spanTarget(ev.target);
+    if (t) openPop(t.ids, t.span, t.pid, readonly);
+  });
+  list.addEventListener("click", ev => {
+    const t = spanTarget(ev.target);
+    if (t) { openPop(t.ids, t.span, t.pid, readonly); return; }
+  });
+  list.addEventListener("mouseout", ev => {
+    if (!spanTarget(ev.target)) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      if (!$("#pop").matches(":hover")) closePop();
+    }, 350);
+  });
+}
+
+function closePop() {
+  const pop = $("#pop");
+  pop.classList.remove("on");
+  pop.innerHTML = "";
+}
+
+async function decideEdit(editId, action, pid) {
+  try {
+    await api(`/api/paragraphs/${pid}/edits/${editId}`, { action });
+  } catch (e) {
+    toast(e.message);
+    return;
+  }
+  closePop();
+  try {
+    CH = await api(`/api/chapters/${CH.id}`);
+  } catch { /* la vista si aggiorna al prossimo giro */ }
+  await refreshProject();
+  renderAll();
+  if (MODE === "bozze") await showDrafts();
+  toast(action === "accept" ? "Scelta accettata."
+    : action === "reject" ? "Proposta rifiutata."
+      : "Decisione annullata: la proposta è di nuovo in attesa.");
+}
+
+/* -------------------------------------------------------- scrittura a mano */
+
+let saveTimer = 0;
+const confChg = new Set();
+
+async function saveParagraph(el) {
+  const pid = Number(el.dataset.pid);
+  const p = PARA.get(pid);
+  if (!p) return;
+  const text = el.innerText.replace(/\n$/, "");
+  el.classList.remove("saving");
+  if (text === p.text) return;
+  try {
+    await api(`/api/paragraphs/${pid}/text`, { text });
+    await afterEdit(pid);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function saveTitle(el) {
+  if (!CH) return;
+  const title = el.innerText.replace(/\n$/, "").trim();
+  if (title === (CH.titleIt || CH.title)) return;
+  try {
+    CH = await api(`/api/chapters/${CH.id}/title`, { title });
+    await refreshProject();
+    renderTree();
+    if (MODE === "bozze") await showDrafts();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function afterEdit(pid) {
+  try { CH = await api(`/api/chapters/${CH.id}`); } catch { /* resta la vista vecchia */ }
+  await refreshProject();
+  if (MODE === "bozze") await showDrafts();
+  else { renderTree(); renderTranslations(); renderFoot(); }
+  renderDock();
+  void pid;
+}
+
+/* ---------------------------------------------------------------- chat */
+
+let MEM = null;
+let chatBusy = false;
+let editingRule = null;
+const ruleSaved = new Set();
+const SIDE_TABS = ["chat", "mem", "hist"];
+let sideTab = "chat";
+
+async function loadMem(force) {
+  if (!MEM || force) MEM = await api("/api/memory");
+  return MEM;
+}
+
+function showSideTab(tab) {
+  sideTab = SIDE_TABS.includes(tab) ? tab : "chat";
+  const side = $("#side");
+  side.querySelectorAll("[data-side]").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.side === sideTab)));
+  $("#sideChat").hidden = sideTab !== "chat";
+  $("#sideMem").hidden = sideTab !== "mem";
+  $("#sideLog").hidden = sideTab !== "hist";
+  $(".side-body").scrollTop = 0;
+  if (sideTab === "mem") renderMem();
+  if (sideTab === "chat" && !$("#dockBody").childElementCount) renderDock();
+}
+
+function renderQuote() {
+  const box = $("#quote");
+  if (!QUOTE) { box.hidden = true; return; }
+  box.hidden = false;
+  $("#quoteText").textContent = `«${QUOTE.text}»`;
+  const where = QUOTE.where === "source" ? "originale" : "traduzione";
+  $("#quoteWhere").textContent = `${where} · paragrafo ${QUOTE.pid}`;
+}
+
+function renderDock() {
+  const where = $("#dockWhere");
+  where.textContent = CH ? `Capitolo ${CH.id}${CH.titleIt ? " · " + CH.titleIt : ""}` : "Nessun capitolo";
+  const body = $("#dockBody");
+  body.innerHTML = chatHtml(CH ? CH.chat || [] : [])
+    + (chatBusy ? `<div class="dwait"><span class="dotp"></span>L’aiutante scrive…</div>` : "");
+  const foot = $("#dockFoot");
+  foot.innerHTML = `<textarea class="dock-in" id="chatIn" rows="2" placeholder="Chiedi una modifica o una spiegazione…"></textarea>
+    <button class="btn primary" id="chatSend">Invia</button>`;
+  const go = foot.querySelector("#chatSend");
+  go.disabled = chatBusy || !CH;
+  go.onclick = sendChat;
+  foot.querySelector("#chatIn").addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendChat(); }
+  });
+  body.scrollTop = body.scrollHeight;
+  renderQuote();
+}
+
+function chatHtml(list) {
+  if (!list.length) {
+    return `<div class="dempty">Chiedi all’aiutante: risponde e, se serve, cambia il testo.<br>
+      Seleziona una parte del capitolo e la citazione finisce qui sopra.<br>
+      Un nome o un divieto per tutto il libro diventa una regola: la salvi con un clic.</div>`;
+  }
+  return list.map(m => m.role === "you"
+    ? `<div class="msg you"><span class="mw">Tu</span><div class="mt">${esc(m.text)}</div></div>`
+    : `<div class="msg ai"><span class="mw">Aiutante</span><div class="mt">${esc(m.text)}</div>
+        ${(m.edits && m.edits.length) ? `<div class="mchg">
+          <div class="mh">${m.undone ? "Testo cambiato · annullato" : "Ho cambiato il testo"}</div>
+          ${m.edits.map(e => `<div class="me"><span class="tag">par. ${e.pid}</span> <span class="mf">${esc(e.from)}</span> → <b>${esc(e.to)}</b>${e.why ? `<span class="mwhy">${esc(e.why)}</span>` : ""}</div>`).join("")}
+          ${m.undone ? "" : `<div class="mchg-a">
+            ${confChg.has(m.id) ? `<span class="tag">confermato</span>`
+    : `<button class="btn small primary" data-keep="${esc(m.id)}">✓ Va bene</button>`}
+            <button class="btn small" data-undo="${esc(m.id)}">↺ Annulla</button>
+          </div>`}
+        </div>` : ""}
+        ${m.rule ? `<div class="mrule">
+          <div><b>Regola per il libro</b><div>${esc(m.rule.text)}</div>
+          ${m.rule.avoid ? `<div class="ra">Da non usare: «${esc(m.rule.avoid)}»</div>` : ""}</div>
+          ${ruleSaved.has(m.id) ? `<span class="tag">salvata</span>`
+            : `<button class="btn small primary" data-saverule="${esc(m.id)}">✓ Salva in memoria</button>`}
+        </div>` : ""}
+      </div>`).join("");
+}
+
+async function sendChat() {
+  const box = $("#chatIn");
+  if (!box || chatBusy || !CH) return;
+  const msg = box.value.trim();
+  if (msg.length < 2) { toast("Scrivi un messaggio."); return; }
+  chatBusy = true;
+  CH.chat = [...(CH.chat || []), { id: `tmp-${Date.now()}`, role: "you", text: msg, edits: [] }];
+  box.value = "";
+  renderDock();
+  const selection = QUOTE ? { text: QUOTE.text, pid: QUOTE.pid, where: QUOTE.where } : undefined;
+  try {
+    const d = await api(`/api/chapters/${CH.id}/chat`, { message: msg, selection });
+    CH = d;
+    QUOTE = null;
+    await refreshProject();
+    renderAll();
+    if (MODE === "bozze") await showDrafts();
+  } catch (e) {
+    toast(e.message);
+    try { CH = await api(`/api/chapters/${CH.id}`); } catch { /* resta la vista vecchia */ }
+    renderAll();
+  } finally {
+    chatBusy = false;
+    renderDock();
+  }
+}
+
+async function undoChat(msgId) {
+  try {
+    CH = await api(`/api/chapters/${CH.id}/chat/${encodeURIComponent(msgId)}/undo`, {});
+    await refreshProject();
+    renderAll();
+    if (MODE === "bozze") await showDrafts();
+    toast("Testo riportato come prima.");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+/* ---------------------------------------------------- selezione → chat */
+
+function selectionHere() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return null;
+  const text = sel.toString().replace(/\s+/g, " ").trim();
+  if (text.length < 3) return null;
+  const node = sel.anchorNode;
+  if (!node) return null;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  if (!el) return null;
+  const inSrc = $("#srcText").contains(el);
+  const inAp = $("#apList").contains(el);
+  const inDrafts = $("#draftsBody").contains(el);
+  if (!inSrc && !inAp && !inDrafts) return null;
+  const block = el.closest("[data-pid]") || el.closest("[data-srcpid]") || el.closest("[data-apid]");
+  const pid = block ? Number(block.dataset.pid || block.dataset.srcpid || block.dataset.apid) : null;
+  if (!pid) return null;
+  return { text: text.slice(0, 400), pid, where: inSrc ? "source" : "translation" };
+}
+
+let PEND_SEL = null;
+
+function clearNativeSelection() {
+  const s = window.getSelection();
+  if (s) s.removeAllRanges();
+}
+
+function hideSelBar() {
+  PEND_SEL = null;
+  const bar = $("#selbar");
+  if (bar) bar.hidden = true;
+}
+
+/* Al rilascio del mouse la selezione non va subito in chat: compare una barra
+ *  con due scelte. Così una selezione fatta per sbaglio non sporca il prompt. */
+function takeSelection() {
+  if (!CH) return;
+  const s = selectionHere();
+  if (!s) { hideSelBar(); return; }
+  PEND_SEL = s;
+  $("#sbText").textContent = `«${s.text}»`;
+  $("#selbar").hidden = false;
+}
+
+function selectionToPrompt() {
+  if (!PEND_SEL) return;
+  QUOTE = PEND_SEL;
+  hideSelBar();
+  clearNativeSelection();
+  showSideTab("chat");
+  renderDock();
+  const box = $("#chatIn");
+  if (box) box.focus();
+}
+
+/* --------------------------------------------------------------- bozze */
+
+let lastDraftFocus = null;
+
+async function showDrafts() {
+  try {
+    DR = await api("/api/drafts");
+  } catch (e) {
+    toast(e.message);
+    return;
+  }
+  PARA.clear();
+  DR.chapters.forEach(c => (c.paragraphs || []).forEach(p => PARA.set(p.id, p)));
+  const focus = CH ? Number(CH.id) : null;
+  renderDrafts();
+  if (focus !== lastDraftFocus) {
+    lastDraftFocus = focus;
+    const sec = focus ? $(`#draft-${focus}`) : null;
+    if (sec) {
+      sec.scrollIntoView({ block: "start" });
+      updateDraftFoot();
+    }
+  }
+}
+
+function draftPara(p) {
+  return `<div class="draft-p" data-pid="${p.id}" data-apid="${p.id}">
+    <div class="ap-text" contenteditable="true" spellcheck="false" data-pid="${p.id}" data-ph="Nessun testo.">${p.text ? segsHtml(p, true) : ""}</div>
+    <button class="en" data-en="${p.id}" title="Mostra l’originale inglese">EN</button>
+    <div class="draft-en" id="en-${p.id}" hidden>${esc(p.source)}</div>
+  </div>`;
+}
+
+function draftSection(c) {
+  const has = (c.paragraphs || []).length > 0;
+  return `<section class="draft-ch" data-ch="${c.id}" id="draft-${c.id}">
+    <div class="draft-h">
+      <span class="dh-t">${esc(c.titleIt || c.title)}</span>
+      <span class="pill ${PILL[c.status] || "todo"}">${STATUS[c.status] || ""}</span>
+      <span class="meta">${c.counts.approved}/${c.counts.paragraphs} ✓</span>
+    </div>
+    ${has ? c.paragraphs.map(draftPara).join("") : `<div class="draft-empty">Non ancora consegnato. Chiudi la revisione nella vista Lavoro.</div>`}
+    <div class="draft-acts">
+      ${c.status === "handed" ? `<button class="btn small primary" data-dr-ok="${c.id}">Approva il capitolo</button>` : ""}
+      ${c.status === "handed" || c.status === "approved" ? `<button class="btn small" data-dr-reopen="${c.id}">Riapri la revisione</button>` : ""}
+      <span class="meta">${c.status === "approved" ? "Approvato" : has ? "Nelle bozze" : "Da consegnare"}</span>
+    </div>
+  </section>`;
+}
+
+function renderDrafts() {
+  if (!DR) return;
+  $("#drMeta").textContent = `${DR.progress.approved}/${DR.progress.total} approvati`;
+  $("#drWhere").textContent = `${DR.progress.handed} nelle bozze · ${DR.progress.working} in revisione`;
+  $("#draftList").innerHTML = DR.chapters.map(c => `<button class="dr-row" data-drjump="${c.id}" aria-current="${CH && Number(CH.id) === Number(c.id)}">
+      <span class="dr-n">${c.status === "approved" ? "✓" : c.status === "handed" ? "●" : "○"}</span>
+      <span class="dr-t">${esc(c.titleIt || c.title)}</span>
+    </button>`).join("");
+  $("#draftsBody").innerHTML = DR.chapters.length
+    ? DR.chapters.map(draftSection).join("")
+    : `<div class="tree-empty">Nessun capitolo nel libro.</div>`;
+  $("#draftFoot").innerHTML = `<div class="meta">${DR.progress.approved}/${DR.progress.total} approvati</div>
+    <button class="btn small" id="drFirst">Vai al primo da approvare</button>`;
+  $("#drFirst").onclick = jumpFirstUnapproved;
+  updateDraftFoot();
+  renderSide();
+  renderDock();
+}
+
+function currentDraftChapter() {
+  const box = $("#draftsBody");
+  const secs = [...box.querySelectorAll(".draft-ch")];
+  if (!secs.length) return null;
+  const top = box.getBoundingClientRect().top;
+  let cur = secs[0];
+  for (const s of secs) if (s.getBoundingClientRect().top - top <= 60) cur = s;
+  return cur ? Number(cur.dataset.ch) : null;
+}
+
+function updateDraftFoot() {
+  const id = currentDraftChapter();
+  const c = DR && DR.chapters.find(x => Number(x.id) === id);
+  const foot = $("#drFoot");
+  if (!c) { foot.innerHTML = ""; return; }
+  foot.innerHTML = `<div class="ch-note">Capitolo ${c.id} · ${esc(c.titleIt || c.title)}</div>
+    <div class="ch-acts">
+      <button class="btn small" id="drPrev">Indietro</button>
+      <button class="btn small" id="drNext">Successivo</button>
+      ${c.status === "handed" ? `<button class="btn small primary" id="drOk">Approva il capitolo</button>` : ""}
+      ${c.status === "handed" || c.status === "approved" ? `<button class="btn small" id="drReopen">Riapri la revisione</button>` : ""}
+    </div>`;
+  const jump = dir => {
+    const i = DR.chapters.findIndex(x => Number(x.id) === Number(c.id));
+    const next = DR.chapters[Math.max(0, Math.min(DR.chapters.length - 1, i + dir))];
+    if (next) jumpToDraft(next.id);
+  };
+  if ($("#drPrev")) $("#drPrev").onclick = () => jump(-1);
+  if ($("#drNext")) $("#drNext").onclick = () => jump(1);
+  if ($("#drOk")) $("#drOk").onclick = () => draftAct(c.id, "approve");
+  if ($("#drReopen")) $("#drReopen").onclick = () => draftAct(c.id, "reopen");
+}
+
+function jumpToDraft(id) {
+  const sec = $(`#draft-${id}`);
+  if (!sec) return;
+  sec.scrollIntoView({ block: "start", behavior: "smooth" });
+  focusChapter(id);
+}
+
+function jumpFirstUnapproved() {
+  if (!DR) return;
+  const target = DR.chapters.find(c => c.status === "handed")
+    || DR.chapters.find(c => c.status !== "approved" && (c.paragraphs || []).length);
+  if (target) jumpToDraft(target.id);
+}
+
+async function focusChapter(id) {
+  if (CH && Number(CH.id) === Number(id)) return;
+  try {
+    CH = await api(`/api/chapters/${id}`);
+    renderDock();
+  } catch { /* resta il capitolo di prima */ }
+}
+
+async function draftAct(id, what) {
+  try {
+    await api(`/api/chapters/${id}/${what}`, {});
+    await refreshProject();
+    await showDrafts();
+    if (CH && Number(CH.id) === Number(id)) { try { CH = await api(`/api/chapters/${id}`); } catch { /* niente */ } }
+    renderTop();
+    toast(what === "approve" ? "Capitolo approvato." : "Revisione riaperta.");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+/* -------------------------------------------------------- memoria del libro */
+
+function ruleHtml(r) {
+  if (editingRule && editingRule.id === r.id) {
+    return `<div class="mrule i">
+      <textarea class="ta" id="erText" rows="2">${esc(editingRule.text)}</textarea>
+      <input class="inp" id="erAvoid" value="${esc(editingRule.avoid)}" placeholder="Parola da non usare (facoltativa)">
+      <div class="rr"><button class="btn small primary" data-saveruleedit="${esc(r.id)}">Salva</button>
+        <button class="btn small" data-cancelrule="1">Annulla</button></div></div>`;
+  }
+  return `<div class="mrule i">
+    <div class="rt">${esc(r.text)}</div>
+    ${r.avoid ? `<div class="ra">Da non usare: «${esc(r.avoid)}»</div>` : ""}
+    <div class="rr"><button class="btn small" data-editrule="${esc(r.id)}">Modifica</button>
+      <button class="btn small" data-delrule="${esc(r.id)}">Elimina</button></div></div>`;
+}
+
+function memHtml() {
+  const rules = (MEM && MEM.rules) || [];
+  return `<div class="sec">
+    <div class="sec-h"><span>Memoria del libro</span>
+      <span class="sec-n">${rules.length ? `${rules.length} ${rules.length === 1 ? "regola" : "regole"}` : "nessuna regola"}</span></div>
+    <div class="mnote">Le regole valgono per tutto il libro: l’aiutante le legge a ogni capitolo e a ogni risposta in chat.</div>
+    <div class="mlist">${rules.length ? rules.map(ruleHtml).join("") : `<div class="dempty">Nessuna regola.</div>`}</div>
+    ${(MEM.trash && MEM.trash.length) ? `<div class="mtrash">
+      <div class="sh-lbl">Regole eliminate</div>
+      ${MEM.trash.slice().reverse().map(t => `<div class="mrule i">
+        <div class="rt">${esc(t.text)}</div>
+        <div class="rr"><button class="btn small" data-restorerule="${esc(t.id)}">↶ Ripristina</button></div>
+      </div>`).join("")}
+    </div>` : ""}
+    <div class="mform">
+      <div class="sh-lbl">Nuova regola</div>
+      <textarea class="ta" id="newRule" rows="2" placeholder="Esempio: chiama il cappellaio solo «Cappellaio», mai «Cappellaio Matto»."></textarea>
+      <input class="inp" id="newAvoid" placeholder="Parola da non usare (facoltativa)">
+      <div class="sh-row"><button class="btn primary" id="addRule">Aggiungi</button></div>
+    </div>
+  </div>`;
+}
+
+function renderMem() {
+  const box = $("#sideMem");
+  if (!box) return;
+  box.innerHTML = memHtml();
+  box.querySelectorAll("[data-editrule]").forEach(b => b.onclick = () => {
+    const r = ((MEM && MEM.rules) || []).find(x => x.id === b.dataset.editrule);
+    if (!r) return;
+    editingRule = { id: r.id, text: r.text, avoid: r.avoid || "" };
+    renderMem();
+    const t = $("#erText");
+    if (t) t.focus();
+  });
+  box.querySelectorAll("[data-cancelrule]").forEach(b => b.onclick = () => {
+    editingRule = null;
+    renderMem();
+  });
+  box.querySelectorAll("[data-saveruleedit]").forEach(b =>
+    b.onclick = () => saveRuleEdit(b.dataset.saveruleedit));
+  box.querySelectorAll("[data-delrule]").forEach(b =>
+    b.onclick = () => deleteRule(b.dataset.delrule));
+  box.querySelectorAll("[data-restorerule]").forEach(b => b.onclick = () => restoreRule(b.dataset.restorerule));
+  const add = box.querySelector("#addRule");
+  if (add) add.onclick = addRule;
+}
+
+async function afterMemChange() {
+  try { await refreshProject(); } catch { /* niente */ }
+  if (CH) { try { CH = await api(`/api/chapters/${CH.id}`); } catch { /* niente */ } }
+  if (MODE === "bozze") await showDrafts();
+  renderDock();
+}
+
+async function restoreRule(id) {
+  try {
+    MEM = await api(`/api/memory/rules/${encodeURIComponent(id)}/restore`, {});
+    renderMem();
+    toast("Regola rimessa in memoria.");
+    await afterMemChange();
+  } catch (e) { toast(e.message); }
+}
+
+async function saveRuleFromChat(msgId) {
+  const m = ((CH && CH.chat) || []).find(x => x.id === msgId);
+  if (!m || !m.rule) return;
+  try {
+    MEM = await api("/api/memory/rules", { text: m.rule.text, avoid: m.rule.avoid });
+    ruleSaved.add(msgId);
+    renderDock();
+    renderMem();
+    toast("Regola salvata: vale per tutto il libro.");
+    await afterMemChange();
+  } catch (e) { toast(e.message); }
+}
+
+async function addRule() {
+  const text = $("#newRule").value.trim();
+  const avoid = $("#newAvoid").value.trim();
+  if (text.length < 3) { toast("Scrivi la regola."); return; }
+  try {
+    MEM = await api("/api/memory/rules", { text, avoid });
+    renderMem();
+    toast("Regola salvata: vale per tutto il libro.");
+    await afterMemChange();
+  } catch (e) { toast(e.message); }
+}
+
+async function saveRuleEdit(id) {
+  const text = $("#erText").value.trim();
+  const avoid = $("#erAvoid").value.trim();
+  try {
+    MEM = await api(`/api/memory/rules/${encodeURIComponent(id)}`, { text, avoid });
+    editingRule = null;
+    renderMem();
+    toast("Regola aggiornata.");
+    await afterMemChange();
+  } catch (e) { toast(e.message); }
+}
+
+async function deleteRule(id) {
+  if (!confirm("Elimino questa regola dal libro?")) return;
+  try {
+    MEM = await api(`/api/memory/rules/${encodeURIComponent(id)}`, { action: "delete" });
+    renderMem();
+    toast("Regola eliminata.");
+    await afterMemChange();
+  } catch (e) { toast(e.message); }
+}
+
+/* -------------------------------------------------------------- registro */
 
 function timeOf(iso) {
   const d = new Date(iso);
@@ -361,143 +963,77 @@ function timeOf(iso) {
 }
 
 function histHtml() {
-  const list = (V.history || []).slice().reverse();
-  if (!list.length) return "";
+  if (!CH) return "";
+  const rows = [];
+  (CH.history || []).forEach((h, i) => rows.push({ kind: "ch", i, n: (CH.history || []).length - i, ...h }));
+  CH.paragraphs.forEach(p => (p.history || []).forEach((h, i) => rows.push({ kind: "p", pid: p.id, i, ...h })));
+  rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  if (!rows.length) return `<div class="dempty">Nessuna azione su questo capitolo.</div>`;
   return `<div class="sec">
-    <div class="sec-h"><span>Registro</span><span class="sec-n">${list.length}</span></div>
-    <div class="hlist">${list.slice(0, 8).map((h, i) => `<div class="hrow">
-      <span class="hw">${h.who === "aiutante" ? "aiutante" : "tu"}</span>
-      <span class="ht">${esc(h.what)}</span>
-      <span class="ha">${timeOf(h.at)}</span>
-      <button class="btn small" data-hist="${i}" title="Torna a prima di questa azione">↶</button>
+    <div class="sec-h"><span>Registro</span><span class="sec-n">${rows.length}</span></div>
+    <div class="hlist">${rows.slice(0, 12).map(r => `<div class="hrow">
+      <span class="hw">${r.who === "aiutante" ? "aiutante" : "tu"}</span>
+      <span class="ht">${r.kind === "ch" ? "" : `par. ${r.pid} · `}${esc(r.what)}</span>
+      <span class="ha">${timeOf(r.at)}</span>
+      <button class="btn small" data-${r.kind === "ch" ? "undoch" : "undop"}="${r.kind === "ch" ? r.n : r.pid}"
+        title="Torna a prima di questa azione">↶</button>
     </div>`).join("")}</div>
-    <div class="mnote">Ogni riga si può annullare. Le ultime 20 azioni restano in memoria.</div>
+    <div class="mnote">Le azioni di capitolo si annullano insieme, in un colpo solo.</div>
   </div>`;
 }
 
-async function undoAct(what) {
-  const d = await act(`/api/paragraphs/${cur}/${what}`, {});
-  if (!d) return;
-  render();
-  renderDock();
-  toast(what === "undo" ? "Azione annullata." : "Azione ripetuta.");
+function renderSide() {
+  $("#sideHint").innerHTML = CH
+    ? `${CH.open} ${CH.open === 1 ? "proposta aperta" : "proposte aperte"} · ${STATUS[CH.status] || "Vuoto"}`
+    : "Nessun capitolo.";
+  const hist = $("#sideHist");
+  if (hist) hist.innerHTML = histHtml();
+  $("#integFoot").innerHTML = `<div class="foot-row">
+      <button class="btn small" id="undoCh" ${CH && CH.canUndo ? "" : "disabled"} title="Annulla l’ultima azione del capitolo">↶ Annulla</button>
+      <button class="btn small" id="redoCh" ${CH && CH.canRedo ? "" : "disabled"} title="Ripeti l’azione annullata">↷ Ripeti</button>
+    </div>`;
+  if ($("#undoCh")) $("#undoCh").onclick = () => chapterHistory("undo");
+  if ($("#redoCh")) $("#redoCh").onclick = () => chapterHistory("redo");
 }
 
-async function decideAllAct(action) {
-  const d = await act(`/api/paragraphs/${cur}/edits/decide-all`, { action });
-  if (!d) return;
-  render();
-  toast(`${d.decided} ${d.decided === 1 ? "proposta" : "proposte"} ${action === "accept" ? "accettate" : "rifiutate"}`
-    + (d.skipped ? ` · ${d.skipped} fermate dai controlli` : "") + ".");
-}
-
-async function undoTo(n) {
-  for (let i = 0; i < n; i++) {
-    const d = await act(`/api/paragraphs/${cur}/undo`, {});
-    if (!d) break;
+async function chapterHistory(what) {
+  try {
+    CH = await api(`/api/chapters/${CH.id}/${what}`, {});
+    await refreshProject();
+    renderAll();
+    if (MODE === "bozze") await showDrafts();
+    toast(what === "undo" ? "Azione annullata." : "Azione ripetuta.");
+  } catch (e) {
+    toast(e.message);
   }
-  render();
-  renderDock();
+}
+
+async function undoChapterSteps(n) {
+  for (let i = 0; i < n; i++) {
+    try {
+      CH = await api(`/api/chapters/${CH.id}/undo`, {});
+    } catch (e) {
+      toast(e.message);
+      break;
+    }
+  }
+  await refreshProject();
+  renderAll();
+  if (MODE === "bozze") await showDrafts();
   toast(`Tornato indietro di ${n} ${n === 1 ? "azione" : "azioni"}.`);
 }
 
-/* ------------------------------------------------------------ scheda parola */
-
-function openPop(ids, anchor) {
-  const edits = ids.map(id => V.edits.find(e => e.id === id)).filter(Boolean);
-  if (!edits.length) return;
-  const pend = edits.filter(e => e.st === "pend");
-  const pop = $("#pop");
-  pop.innerHTML = `<button class="px" aria-label="Chiudi">✕</button>
-    <div class="ph"><i style="--c:${P.helpers.ai.color}"></i>${esc(P.helpers.ai.short)}
-      <span class="tag">${pend.length ? `${pend.length} ${pend.length === 1 ? "proposta" : "proposte"}` : LABEL[edits[0].st]}</span></div>
-    <div class="pw">«${esc(edits[0].from)}»</div>
-    ${edits.map(e => `<div class="prop">
-      <div class="av" style="--c:${P.helpers[e.h].color}">${P.helpers[e.h].sign}</div>
-      <div>
-        <div class="pn">${esc(P.helpers[e.h].name)} <span class="tag">${KIND[e.kind] || "idiomatico"}</span></div>
-        <div class="pt">${esc(e.to)}</div>
-        <div class="pw2">${esc(e.why || "")}</div>
-        ${e.warn ? `<div class="warn">! ${esc(e.warn)}</div>` : ""}
-        ${e.st === "pend" ? `<div class="pr">
-          <button class="btn small okb" data-acc="${e.id}" ${e.warn ? "disabled" : ""}>✓ Accetta</button>
-          <button class="btn small" data-rej="${e.id}">✕ Rifiuta</button>
-        </div>` : `<div class="pr"><span class="tag">${LABEL[e.st]}</span>${e.st === "acc" || e.st === "rej"
-          ? `<button class="btn small" data-undecide="${e.id}" title="Rimetti la proposta in attesa">↶ Annulla la decisione</button>` : ""}</div>`}
-      </div></div>`).join("")}
-    <div class="pf">Solo il tuo clic cambia il testo.</div>`;
-  pop.dataset.anchor = "1";
-
-  pop.classList.add("on");
-  const r = anchor.getBoundingClientRect();
-  const w = Math.min(330, innerWidth - 20);
-  const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
-  pop.style.left = `${left}px`;
-  const h = pop.offsetHeight;
-  const top = r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8;
-  pop.style.top = `${top}px`;
-
-  pop.querySelector(".px").onclick = closePop;
-  pop.querySelectorAll("[data-acc]").forEach(b => b.onclick = () => decideEdit(b.dataset.acc, "accept"));
-  pop.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => decideEdit(b.dataset.rej, "reject"));
-  pop.querySelectorAll("[data-undecide]").forEach(b => b.onclick = () => decideEdit(b.dataset.undecide, "undo"));
-}
-
-function closePop() {
-  $("#pop").classList.remove("on");
-  $("#pop").innerHTML = "";
-}
-
-async function decideEdit(editId, action) {
-  const d = await act(`/api/paragraphs/${cur}/edits/${editId}`, { action });
-  if (!d) return;
-  closePop();
-  render();
-  toast(action === "accept" ? "Scelta accettata."
-    : action === "reject" ? "Proposta rifiutata."
-      : "Decisione annullata: la proposta è di nuovo in attesa.");
-}
-
-async function handoffAct(what) {
-  const d = await act(`/api/paragraphs/${cur}/${what}`, {});
-  if (!d) return;
-  render();
-  toast(what === "handoff" ? "Consegnato all’editor." : "Decisioni riaperte.");
-}
-
-async function approvePara() {
-  const d = await act(`/api/paragraphs/${cur}/approve`, {});
-  if (!d) return;
-  render();
-  toast("Paragrafo approvato.");
-}
-
-async function runAsk(id, force) {
-  if (asking) return;
-  const my = ++askSeq;
-  asking = true;
-  render();
+async function undoParagraph(pid) {
   try {
-    const d = await api(`/api/paragraphs/${id}/suggest`, { force: force === true });
-    if (my !== askSeq || cur !== id) return;
-    if (!d.skipped) {
-      V = d.paragraph;
-      await refresh();
-      if (force) toast(d.provider === "demo" ? "Proposte demo." : `Proposte da ${d.provider}.`);
-    }
+    await api(`/api/paragraphs/${pid}/undo`, {});
+    await afterEdit(pid);
+    toast("Azione del paragrafo annullata.");
   } catch (e) {
-    if (my === askSeq) toast(e.message);
-  } finally {
-    if (my === askSeq) {
-      asking = false;
-      if (V) render();
-    }
+    toast(e.message);
   }
 }
 
-const ask = () => runAsk(cur, true);
-
-/* ------------------------------------------------------------ pannello struttura */
+/* ------------------------------------------------- struttura e importazione */
 
 let sh = null;
 
@@ -587,11 +1123,9 @@ async function blockAct(body) {
   try {
     sh = await api("/api/document/block", body);
     renderSheet();
-    await refresh();
-    if (!V) return;
-    const d = await api(`/api/paragraphs/${cur}`);
-    V = d.paragraph;
-    render();
+    await refreshProject();
+    const id = firstUnitId(flatUnits());
+    if (id !== null) await openUnit(id);
   } catch (e) {
     toast(e.message);
   }
@@ -601,11 +1135,9 @@ async function doImport() {
   const text = $("#shText").value.trim();
   const name = $("#shName").value.trim() || "Documento importato";
   if (!text) { toast("Incolla un testo."); return; }
-  if (!confirm("Il testo nuovo sostituisce quello aperto e azzera lo stato dei paragrafi.\nPrima salvo una copia in data/backups. Continuo?")) return;
+  if (!confirm("Il testo nuovo sostituisce quello aperto e azzera lo stato dei capitoli.\nPrima salvo una copia in data/backups. Continuo?")) return;
   await runImport(name, text, false);
 }
-
-/* ------------------------------------------------------------ .docx */
 
 async function uploadDocx() {
   const input = $("#shFile");
@@ -621,7 +1153,7 @@ async function uploadDocx() {
     input.value = "";
     return;
   }
-  if (!confirm(`Carico «${file.name}»: sostituisce il documento aperto e azzera lo stato dei paragrafi.\nPrima salvo una copia in data/backups. Continuo?`)) {
+  if (!confirm(`Carico «${file.name}»: sostituisce il documento aperto e azzera lo stato dei capitoli.\nPrima salvo una copia in data/backups. Continuo?`)) {
     input.value = "";
     return;
   }
@@ -645,9 +1177,9 @@ async function sendDocx(file, force) {
     }
     sh = d;
     renderSheet();
-    await refresh();
-    const id = firstParagraph(sh.tree);
-    if (id !== null) await select(id);
+    await refreshProject();
+    const id = firstUnitId(flatUnits());
+    if (id !== null) await openUnit(id);
     toast(`${sh.document.blocks.length} blocchi da «${file.name}». Copia in ${sh.backup || "non salvata"}.`);
   } catch (e) {
     if (e.code === "approved" && !force) {
@@ -668,9 +1200,9 @@ async function runImport(name, text, force) {
   try {
     sh = await api("/api/document/import", { name, text, force });
     renderSheet();
-    await refresh();
-    const id = firstParagraph(sh.tree);
-    if (id !== null) await select(id);
+    await refreshProject();
+    const id = firstUnitId(flatUnits());
+    if (id !== null) await openUnit(id);
     toast(`${sh.document.blocks.length} blocchi, ${sh.document.candidates.length} candidati. Copia in ${sh.backup || "non salvata"}.`);
   } catch (e) {
     if (e.code === "approved" && !force) {
@@ -690,7 +1222,7 @@ async function doAnalyze() {
     const d = await api("/api/document/analyze", {});
     sh = d;
     renderSheet();
-    await refresh();
+    await refreshProject();
     toast(`${d.found} titoli trovati.`);
   } catch (e) {
     toast(e.message);
@@ -709,8 +1241,8 @@ async function doSample(force = false) {
     renderSheet();
     renderTop();
     renderTree();
-    const id = firstParagraph(P.chapters);
-    if (id !== null) await select(id);
+    const id = firstUnitId(flatUnits());
+    if (id !== null) await openUnit(id);
     toast(`Testo di esempio riaperto. Copia in ${d.backup || "non salvata"}.`);
   } catch (e) {
     if (e.code === "approved" && !force) {
@@ -721,435 +1253,114 @@ async function doSample(force = false) {
   }
 }
 
-/* ------------------------------------------------------------ eventi */
+/* ---------------------------------------------------------------- eventi */
 
-$("#askBtn").onclick = ask;
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+  const mode = b.dataset.mode;
+  try { location.hash = mode === "bozze" ? "#/bozze" : ""; } catch { /* niente */ }
+  setMode(mode);
+});
+
+window.addEventListener("hashchange", () => {
+  const mode = location.hash.startsWith("#/bozze") ? "bozze" : "lavoro";
+  if (mode !== MODE) setMode(mode);
+});
+
 $("#structBtn").onclick = openSheet;
 $("#shClose").onclick = closeSheet;
 $("#sheet").addEventListener("click", ev => { if (ev.target.id === "sheet") closeSheet(); });
 
-function spanTarget(el) {
-  const span = el.closest("[data-ids],[data-eid]");
-  if (!span) return null;
-  const ids = span.dataset.ids ? span.dataset.ids.split(",") : [span.dataset.eid];
-  return { span, ids };
-}
-
-// Punta una parte colorata: la proposta compare da sola.
-$("#apText").addEventListener("click", ev => {
-  const t = spanTarget(ev.target);
-  if (t) openPop(t.ids, t.span);
-});
-
-let hoverTimer = 0;
-
-$("#apText").addEventListener("mouseover", ev => {
-  const t = spanTarget(ev.target);
-  if (!t) return;
-  clearTimeout(hoverTimer);
-  openPop(t.ids, t.span);
-});
-
-$("#apText").addEventListener("mouseout", ev => {
-  const t = spanTarget(ev.target);
-  if (!t) return;
-  clearTimeout(hoverTimer);
-  hoverTimer = setTimeout(() => {
-    if (!$("#pop").matches(":hover")) closePop();
-  }, 350);
-});
-
-$("#pop").addEventListener("mouseenter", () => clearTimeout(hoverTimer));
-$("#pop").addEventListener("mouseleave", () => {
-  hoverTimer = setTimeout(closePop, 250);
-});
-
-$("#apText").addEventListener("input", () => {
-  $("#apText").classList.add("saving");
-  clearTimeout(dcTimer);
-  dcTimer = setTimeout(saveText, 700);
-});
-
-async function saveText() {
-  const text = $("#apText").textContent;
-  if (text === V.text) { $("#apText").classList.remove("saving"); return; }
-  const d = await act(`/api/paragraphs/${cur}/text`, { text });
-  $("#apText").classList.remove("saving");
-  if (!d) return;
-  render();
-}
-
-$("#apText").addEventListener("blur", async () => {
-  clearTimeout(dcTimer);
-  await saveText();
-  renderCenter();
-});
-
-/* ------------------------------------------------ chiedi su una parte */
-
-let selv = null;
-
-function selectionHere() {
-  const sel = window.getSelection();
-  if (!sel || sel.isCollapsed) return null;
-  const text = sel.toString().replace(/\s+/g, " ").trim();
-  if (text.length < 3) return null;
-  const node = sel.anchorNode;
-  const inSrc = $("#srcText").contains(node);
-  const inAp = $("#apText").contains(node);
-  if (!inSrc && !inAp) return null;
-  return { text: text.slice(0, 400), where: inSrc ? "source" : "translation" };
-}
-
-function openSelBar(s) {
-  selv = s;
-  $("#sbSel").textContent = `«${s.text}»`;
-  $("#sbWhere").textContent = s.where === "source" ? "originale" : "traduzione";
-  $("#sbOut").hidden = true;
-  $("#sbOut").innerHTML = "";
-  $("#selBar").hidden = false;
-}
-
-function closeSelBar() {
-  $("#selBar").hidden = true;
-  selv = null;
-}
-
-function showAnswer(n) {
-  const o = $("#sbOut");
-  o.hidden = false;
-  o.innerHTML = `<div class="na2">${esc(n.answer)}</div>`
-    + (n.from ? `<div class="np"><div class="pt">${esc(n.from)} → <b>${esc(n.to)}</b></div>
-      <div class="pw2">${esc(n.why || "")}</div>
-      ${n.st === "pend"
-        ? `<div class="pr"><button class="btn small okb" data-sbar-acc="${n.id}">✓ Applica</button>
-          <button class="btn small" data-sbar-rej="${n.id}">✕ Ignora</button></div>`
-        : `<span class="nst">${NST[n.st] || n.st}</span>`}</div>` : "");
-  o.querySelectorAll("[data-sbar-acc]").forEach(b => b.onclick = async () => {
-    await noteAct(b.dataset.sbarAcc, "apply");
-    closeSelBar();
-  });
-  o.querySelectorAll("[data-sbar-rej]").forEach(b => b.onclick = async () => {
-    await noteAct(b.dataset.sbarRej, "dismiss");
-    closeSelBar();
-  });
-}
-
-async function askSelection() {
-  if (!selv) return;
-  const b = $("#sbGo");
-  b.disabled = true;
-  b.textContent = "Sto chiedendo…";
-  try {
-    const d = await api(`/api/paragraphs/${cur}/ask`, {
-      selection: selv.text,
-      question: $("#sbQ").value.trim(),
-      where: selv.where
-    });
-    V = d.paragraph;
-    await refresh();
-    render();
-    showAnswer(d.note);
-  } catch (e) {
-    toast(e.message);
-  } finally {
-    b.disabled = false;
-    b.textContent = "Chiedi all’aiutante";
-  }
-}
-
-$("#sbGo").onclick = askSelection;
-$("#sbClose").onclick = closeSelBar;
-document.addEventListener("mouseup", () => {
-  const s = selectionHere();
-  if (s) openSelBar(s);
-});
-document.addEventListener("touchend", () => {
-  setTimeout(() => {
-    const s = selectionHere();
-    if (s) openSelBar(s);
-  }, 30);
-});
-
-$("#resetBtn").onclick = async () => {
-  if (!confirm("Riporto il paragrafo all’inizio?")) return;
-  const d = await act(`/api/paragraphs/${cur}/reset`, {});
-  if (!d) return;
-  render();
-  toast("Paragrafo riportato all’inizio. Puoi annullare con «↶ Annulla».");
-};
-
-document.addEventListener("click", ev => {
-  const pop = $("#pop");
-  if (!pop.classList.contains("on")) return;
-  if (pop.contains(ev.target) || ev.target.closest("[data-ids],[data-eid]")) return;
-  closePop();
-});
-
-/* ------------------------------------------------ chat e memoria del libro */
-
-let MEM = null;
-let chatBusy = false;
-let editingRule = null;
-const ruleSaved = new Set();
-
-async function loadMem(force) {
-  if (!MEM || force) MEM = await api("/api/memory");
-  return MEM;
-}
-
-// Il pannello destro ha due schede in alto: il paragrafo e la memoria.
-let sideTab = "para";
-
-function showSideTab(tab) {
-  sideTab = tab === "mem" ? "mem" : "para";
-  const side = $("#side");
-  side.classList.toggle("mem", sideTab === "mem");
-  side.querySelectorAll("[data-side]").forEach(b =>
-    b.setAttribute("aria-pressed", String(b.dataset.side === sideTab)));
-  $("#sidePara").hidden = sideTab !== "para";
-  $("#sideMem").hidden = sideTab !== "mem";
-  $(".side-body").scrollTop = 0;
-  if (sideTab === "mem") renderMem();
-}
-
-async function showMem() {
-  try {
-    await loadMem(!MEM);
-  } catch (e) {
-    toast(e.message);
+$("#tree").addEventListener("click", ev => {
+  const toggle = ev.target.closest("[data-toggle-unit]");
+  const head = ev.target.closest("[data-unit]");
+  if (toggle && head) {
+    const id = String(toggle.dataset.toggleUnit);
+    if (closed.has(id)) closed.delete(id); else closed.add(id);
+    renderTree();
     return;
   }
-  showSideTab("mem");
-  const box = $("#sideMem");
-  if (!box) return;
-  box.classList.remove("lit");
-  void box.offsetWidth;
-  box.classList.add("lit");
-}
+  if (head) openUnit(Number(head.dataset.unit));
+});
 
-function chatHtml(list) {
-  if (!list.length) {
-    return `<div class="dempty">Chiedi all’aiutante: risponde e, se serve, cambia il testo.<br>
-      Esempio: «Rendi più asciutta la seconda battuta».<br>
-      Un nome o un divieto per tutto il libro diventa una regola: la salvi con un clic.</div>`;
+// La scheda della proposta si apre al passaggio del mouse sulla parte colorata.
+hoverProposal($("#apList"), false);
+hoverProposal($("#draftsBody"), true);
+
+let hoverTimer = 0;
+$("#pop").addEventListener("mouseenter", () => clearTimeout(hoverTimer));
+$("#pop").addEventListener("mouseleave", () => { hoverTimer = setTimeout(closePop, 250); });
+
+$("#apList").addEventListener("input", ev => {
+  const el = ev.target.closest(".ap-text");
+  if (!el) return;
+  el.classList.add("saving");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { if (document.activeElement !== el) saveParagraph(el); }, 900);
+});
+$("#apList").addEventListener("blur", ev => {
+  const t = ev.target;
+  if (t && t.id === "chTitle") { clearTimeout(saveTimer); saveTitle(t); return; }
+  const el = t && t.closest ? t.closest(".ap-text") : null;
+  if (!el) return;
+  clearTimeout(saveTimer);
+  saveParagraph(el);
+}, true);
+
+$("#draftsBody").addEventListener("input", ev => {
+  const el = ev.target.closest(".ap-text");
+  if (!el) return;
+  el.classList.add("saving");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { if (document.activeElement !== el) saveDraftParagraph(el); }, 900);
+});
+$("#draftsBody").addEventListener("blur", ev => {
+  const el = ev.target.closest && ev.target.closest(".ap-text");
+  if (!el) return;
+  clearTimeout(saveTimer);
+  saveDraftParagraph(el);
+}, true);
+
+$("#draftsBody").addEventListener("click", ev => {
+  const en = ev.target.closest("[data-en]");
+  if (en) {
+    const box = $(`#en-${en.dataset.en}`);
+    if (box) box.hidden = !box.hidden;
+    return;
   }
-  return list.map(m => m.role === "you"
-    ? `<div class="msg you"><span class="mw">Tu</span><div class="mt">${esc(m.text)}</div></div>`
-    : `<div class="msg ai"><span class="mw">Aiutante</span><div class="mt">${esc(m.text)}</div>
-        ${(m.edits && m.edits.length) ? `<div class="mchg${m.held ? " held" : ""}">
-          <div class="mh">${m.held ? "Era approvato: sono proposte, non modifiche"
-            : m.undone ? "Testo cambiato · annullato" : "Ho cambiato il testo"}</div>
-          ${m.edits.map(e => `<div class="me"><span class="mf">${esc(e.from)}</span> → <b>${esc(e.to)}</b>${e.why ? `<span class="mwhy">${esc(e.why)}</span>` : ""}</div>`).join("")}
-          ${m.held && V && V.approved ? `<button class="btn small" data-reopen="${esc(m.id)}">↺ Riapri e decidi</button>` : ""}
-          ${m.undone || m.held ? "" : `<button class="btn small" data-undo="${esc(m.id)}">↺ Annulla</button>`}
-        </div>` : ""}
-        ${m.rule ? `<div class="mrule">
-          <div><b>Regola per il libro</b><div>${esc(m.rule.text)}</div>
-          ${m.rule.avoid ? `<div class="ra">Da non usare: «${esc(m.rule.avoid)}»</div>` : ""}</div>
-          ${ruleSaved.has(m.id) ? `<span class="tag">salvata</span>`
-            : `<button class="btn small primary" data-saverule="${esc(m.id)}">✓ Salva in memoria</button>`}
-        </div>` : ""}
-      </div>`).join("");
-}
-
-function ruleHtml(r) {
-  if (editingRule && editingRule.id === r.id) {
-    return `<div class="mrule i">
-      <textarea class="ta" id="erText" rows="2">${esc(editingRule.text)}</textarea>
-      <input class="inp" id="erAvoid" value="${esc(editingRule.avoid)}" placeholder="Parola da non usare (facoltativa)">
-      <div class="rr"><button class="btn small primary" data-saveruleedit="${esc(r.id)}">Salva</button>
-        <button class="btn small" data-cancelrule="1">Annulla</button></div></div>`;
+  const ok = ev.target.closest("[data-dr-ok]");
+  if (ok) { draftAct(ok.dataset.drOk, "approve"); return; }
+  const re = ev.target.closest("[data-dr-reopen]");
+  if (re) { draftAct(re.dataset.drReopen, "reopen"); return; }
+  const p = ev.target.closest("[data-pid]");
+  if (p) {
+    const sec = p.closest("[data-ch]");
+    if (sec) focusChapter(Number(sec.dataset.ch));
   }
-  return `<div class="mrule i">
-    <div class="rt">${esc(r.text)}</div>
-    ${r.avoid ? `<div class="ra">Da non usare: «${esc(r.avoid)}»</div>` : ""}
-    <div class="rr"><button class="btn small" data-editrule="${esc(r.id)}">Modifica</button>
-      <button class="btn small" data-delrule="${esc(r.id)}">Elimina</button></div></div>`;
-}
+});
 
-function memHtml() {
-  const rules = (MEM && MEM.rules) || [];
-  return `<div class="sec">
-    <div class="sec-h"><span>Memoria del libro</span>
-      <span class="sec-n">${rules.length ? `${rules.length} ${rules.length === 1 ? "regola" : "regole"}` : "nessuna regola"}</span></div>
-    <div class="mnote">Le regole valgono per tutto il libro: l’aiutante le legge a ogni paragrafo e a ogni risposta in chat.
-    Il controllo «Memoria del libro» segnala le parole vietate.</div>
-    <div class="mlist">${rules.length ? rules.map(ruleHtml).join("") : `<div class="dempty">Nessuna regola.</div>`}</div>
-    ${(MEM.trash && MEM.trash.length) ? `<div class="mtrash">
-      <div class="sh-lbl">Regole eliminate</div>
-      ${MEM.trash.slice().reverse().map(t => `<div class="mrule i">
-        <div class="rt">${esc(t.text)}</div>
-        <div class="rr"><button class="btn small" data-restorerule="${esc(t.id)}">↶ Ripristina</button></div>
-      </div>`).join("")}
-    </div>` : ""}
-    <div class="mform">
-      <div class="sh-lbl">Nuova regola</div>
-      <textarea class="ta" id="newRule" rows="2" placeholder="Esempio: chiama il cappellaio solo «Cappellaio», mai «Cappellaio Matto»."></textarea>
-      <input class="inp" id="newAvoid" placeholder="Parola da non usare (facoltativa)">
-      <div class="sh-row"><button class="btn primary" id="addRule">Aggiungi</button></div>
-    </div>
-  </div>`;
-}
+$("#draftList").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-drjump]");
+  if (b) jumpToDraft(b.dataset.drJump);
+});
 
-function renderDock() {
-  const where = $("#dockWhere");
-  if (where) where.textContent = V ? `Paragrafo ${cur}` : "Nessun paragrafo";
+$("#draftsBody").addEventListener("scroll", () => {
+  clearTimeout(draftScrollTimer);
+  draftScrollTimer = setTimeout(updateDraftFoot, 120);
+});
+let draftScrollTimer = 0;
 
-  const body = $("#dockBody");
-  const foot = $("#dockFoot");
-
-  body.innerHTML = chatHtml((V && V.chat) || [])
-    + (chatBusy ? `<div class="dwait"><span class="dotp"></span>L’aiutante scrive…</div>` : "");
-  foot.innerHTML = `<textarea class="dock-in" id="chatIn" rows="2" placeholder="Chiedi un suggerimento o una modifica…"></textarea>
-    <button class="btn primary" id="chatSend">Invia</button>`;
-  const go = foot.querySelector("#chatSend");
-  go.disabled = chatBusy || !V;
-  go.onclick = sendChat;
-  foot.querySelector("#chatIn").addEventListener("keydown", ev => {
-    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendChat(); }
-  });
-  body.scrollTop = body.scrollHeight;
-}
-
-// La memoria del libro si disegna nel pannello destro.
-function renderMem() {
-  const box = $("#sideMem");
-  if (!box) return;
-  box.innerHTML = memHtml();
-  box.querySelectorAll("[data-editrule]").forEach(b => b.onclick = () => {
-    const r = ((MEM && MEM.rules) || []).find(x => x.id === b.dataset.editrule);
-    if (!r) return;
-    editingRule = { id: r.id, text: r.text, avoid: r.avoid || "" };
-    renderMem();
-    const t = $("#erText");
-    if (t) t.focus();
-  });
-  box.querySelectorAll("[data-cancelrule]").forEach(b => b.onclick = () => {
-    editingRule = null;
-    renderMem();
-  });
-  box.querySelectorAll("[data-saveruleedit]").forEach(b =>
-    b.onclick = () => saveRuleEdit(b.dataset.saveruleedit));
-  box.querySelectorAll("[data-delrule]").forEach(b =>
-    b.onclick = () => deleteRule(b.dataset.delrule));
-  box.querySelectorAll("[data-restorerule]").forEach(b => b.onclick = () => restoreRule(b.dataset.restorerule));
-  const add = box.querySelector("#addRule");
-  if (add) add.onclick = addRule;
-}
-
-async function restoreRule(id) {
+async function saveDraftParagraph(el) {
+  const pid = Number(el.dataset.pid);
+  const p = PARA.get(pid);
+  if (!p) return;
+  const text = el.innerText.replace(/\n$/, "");
+  el.classList.remove("saving");
+  if (text === p.text) return;
   try {
-    MEM = await api(`/api/memory/rules/${encodeURIComponent(id)}/restore`, {});
-    renderMem();
-    toast("Regola rimessa in memoria.");
-    await refreshView();
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function refreshView() {
-  try {
-    const d = await api(`/api/paragraphs/${cur}`);
-    V = d.paragraph;
-    render();
-    renderDock();
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function sendChat() {
-  const box = $("#chatIn");
-  if (!box || chatBusy || !V) return;
-  const msg = box.value.trim();
-  if (msg.length < 2) { toast("Scrivi un messaggio."); return; }
-  chatBusy = true;
-  V.chat = [...(V.chat || []), { id: `tmp-${Date.now()}`, role: "you", text: msg, edits: [] }];
-  box.value = "";
-  renderDock();
-  try {
-    const d = await api(`/api/paragraphs/${cur}/chat`, { message: msg });
-    V = d.paragraph;
-    await refresh();
-    render();
-  } catch (e) {
-    toast(e.message);
-    try {
-      const d = await api(`/api/paragraphs/${cur}`);
-      V = d.paragraph;
-    } catch {}
-    render();
-  } finally {
-    chatBusy = false;
-    renderDock();
-  }
-}
-
-async function undoChat(msgId) {
-  try {
-    const d = await api(`/api/paragraphs/${cur}/chat/${encodeURIComponent(msgId)}/undo`, {});
-    V = d.paragraph;
-    await refresh();
-    render();
-    renderDock();
-    toast("Testo riportato come prima.");
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function saveRuleFromChat(msgId) {
-  const m = ((V && V.chat) || []).find(x => x.id === msgId);
-  if (!m || !m.rule) return;
-  try {
-    MEM = await api("/api/memory/rules", { text: m.rule.text, avoid: m.rule.avoid });
-    ruleSaved.add(msgId);
-    renderDock();
-    renderMem();
-    toast("Regola salvata: vale per tutto il libro.");
-    await refreshView();
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function addRule() {
-  const text = $("#newRule").value.trim();
-  const avoid = $("#newAvoid").value.trim();
-  if (text.length < 3) { toast("Scrivi la regola."); return; }
-  try {
-    MEM = await api("/api/memory/rules", { text, avoid });
-    renderMem();
-    toast("Regola salvata: vale per tutto il libro.");
-    await refreshView();
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function saveRuleEdit(id) {
-  const text = $("#erText").value.trim();
-  const avoid = $("#erAvoid").value.trim();
-  try {
-    MEM = await api(`/api/memory/rules/${encodeURIComponent(id)}`, { text, avoid });
-    editingRule = null;
-    renderMem();
-    toast("Regola aggiornata.");
-    await refreshView();
-  } catch (e) {
-    toast(e.message);
-  }
-}
-
-async function deleteRule(id) {
-  if (!confirm("Elimino questa regola dal libro?")) return;
-  try {
-    MEM = await api(`/api/memory/rules/${encodeURIComponent(id)}`, { action: "delete" });
-    renderMem();
-    toast("Regola eliminata.");
-    await refreshView();
+    await api(`/api/paragraphs/${pid}/text`, { text });
+    await refreshProject();
+    await showDrafts();
+    toast("Testo salvato. Il capitolo torna nelle bozze.");
   } catch (e) {
     toast(e.message);
   }
@@ -1157,114 +1368,55 @@ async function deleteRule(id) {
 
 $("#dockBody").addEventListener("click", ev => {
   const u = ev.target.closest("[data-undo]");
+  const k = ev.target.closest("[data-keep]");
   const s = ev.target.closest("[data-saverule]");
-  const r = ev.target.closest("[data-reopen]");
-  if (u) { undoChat(u.dataset.undo); return; }
+  if (k) { confChg.add(k.dataset.keep); renderDock(); toast("Modifica confermata."); return; }
+  if (u) { confChg.delete(u.dataset.undo); undoChat(u.dataset.undo); return; }
   if (s) { saveRuleFromChat(s.dataset.saverule); return; }
-  if (r) { reopenFromChat(); return; }
 });
 
-/** Le proposte della chat su un paragrafo approvato si decidono dopo la
- *  riapertura. Il traduttore la chiede dal messaggio, con un clic. */
-async function reopenFromChat() {
-  const d = await act(`/api/paragraphs/${cur}/reopen`, {});
-  if (!d) return;
-  render();
-  renderDock();
-  toast("Paragrafo riaperto. Ora puoi accettare o rifiutare le proposte.");
-}
+$("#sideHist").addEventListener("click", ev => {
+  const c = ev.target.closest("[data-undoch]");
+  const p = ev.target.closest("[data-undop]");
+  if (c) { undoChapterSteps(Number(c.dataset.undoch)); return; }
+  if (p) undoParagraph(Number(p.dataset.undop));
+});
 
-$("#chatBtn").onclick = () => {
-  const dock = $("#dock");
-  if (dock.classList.contains("min")) setDockW(savedDockW() || DOCK_MIN);
-  const box = $("#chatIn");
-  if (box) box.focus();
-};
-$("#memBtn").onclick = () => showMem();
-$("#side").querySelectorAll("[data-side]").forEach(b =>
-  b.onclick = () => showSideTab(b.dataset.side));
+$("#side").querySelectorAll("[data-side]").forEach(b => b.onclick = () => showSideTab(b.dataset.side));
+$("#quoteClose").onclick = () => { QUOTE = null; renderQuote(); };
 
-// Larghezza della chat: la maniglia a sinistra la allarga e la stringe.
-const DOCK_MIN = 290;
-const DOCK_MAX_SHARE = 0.62;
-const RAIL_W = 236, SIDE_W = 300, CENTER_MIN = 380;
-let dockDragX = 0, dockDragW = 0, dockDragging = false;
+document.addEventListener("mouseup", () => { setTimeout(takeSelection, 10); });
+document.addEventListener("touchend", () => setTimeout(takeSelection, 30));
+$("#sbYes").onclick = selectionToPrompt;
+$("#sbNo").onclick = () => { hideSelBar(); clearNativeSelection(); };
+document.addEventListener("mousedown", ev => {
+  if (!ev.target.closest || !ev.target.closest("#selbar")) hideSelBar();
+}, true);
 
-// Il centro deve restare leggibile: massimo 62% della finestra e spazio per i testi.
-function dockMaxW() {
-  const room = innerWidth - RAIL_W - SIDE_W - CENTER_MIN;
-  return Math.max(DOCK_MIN, Math.min(Math.round(innerWidth * DOCK_MAX_SHARE), room));
-}
-
-function setDockW(w) {
-  const dock = $("#dock");
-  dock.classList.remove("min");
-  dock.style.width = `${Math.min(dockMaxW(), Math.max(DOCK_MIN, Math.round(w)))}px`;
-}
-
-function savedDockW() {
-  const w = Number(localStorage.getItem("ct.dockW"));
-  return Number.isFinite(w) && w >= DOCK_MIN ? w : 0;
-}
-
-function forgetDockW() {
-  if (innerWidth <= 900) { const dock = $("#dock"); dock.classList.remove("min"); dock.style.width = ""; }
-}
-
-const grip = $("#dockGrip");
-if (grip) {
-  grip.addEventListener("pointerdown", ev => {
-    if (ev.button) return;
-    ev.preventDefault();
-    const dock = $("#dock");
-    if (dock.classList.contains("min")) setDockW(savedDockW() || DOCK_MIN);
-    dockDragX = ev.clientX;
-    dockDragW = dock.getBoundingClientRect().width;
-    dockDragging = true;
-    try { grip.setPointerCapture(ev.pointerId); } catch { /* il trascinamento funziona anche senza */ }
-  });
-  grip.addEventListener("pointermove", ev => {
-    if (!dockDragging) return;
-    setDockW(dockDragW - (ev.clientX - dockDragX));
-  });
-  const endDrag = ev => {
-    if (!dockDragging) return;
-    dockDragging = false;
-    try { if (grip.hasPointerCapture(ev.pointerId)) grip.releasePointerCapture(ev.pointerId); } catch { /* nulla da rilasciare */ }
-    localStorage.setItem("ct.dockW", String(Math.round($("#dock").getBoundingClientRect().width)));
-  };
-  grip.addEventListener("pointerup", endDrag);
-  grip.addEventListener("pointercancel", endDrag);
-  grip.addEventListener("dblclick", () => {
-    const dock = $("#dock");
-    if (dock.classList.contains("min")) setDockW(savedDockW() || DOCK_MIN);
-    else {
-      localStorage.setItem("ct.dockW", String(Math.round(dock.getBoundingClientRect().width)));
-      dock.style.width = "";
-      dock.classList.add("min");
-    }
-  });
-  grip.addEventListener("keydown", ev => {
-    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
-    ev.preventDefault();
-    const dock = $("#dock");
-    const w = (dock.classList.contains("min") ? 46 : dock.getBoundingClientRect().width)
-      + (ev.key === "ArrowLeft" ? 24 : -24);
-    setDockW(w);
-    if (!dock.classList.contains("min")) localStorage.setItem("ct.dockW", String(Math.round(dock.getBoundingClientRect().width)));
-  });
-  if (savedDockW() && innerWidth > 900) setDockW(savedDockW());
-  addEventListener("resize", forgetDockW);
-}
-
-// Con la chat chiusa, un clic sulla testata la riapre.
-$("#dock").querySelector(".dock-head").addEventListener("click", () => {
-  const dock = $("#dock");
-  if (dock.classList.contains("min")) setDockW(savedDockW() || DOCK_MIN);
+document.addEventListener("click", ev => {
+  const pop = $("#pop");
+  if (!pop.classList.contains("on")) return;
+  if (pop.contains(ev.target) || ev.target.closest("[data-ids],[data-rids],[data-eid],[data-sig]")) return;
+  closePop();
 });
 
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape") { closePop(); closeSheet(); closeSelBar(); }
+  if (ev.key === "Escape") {
+    closePop();
+    closeSheet();
+    if (!$("#selbar").hidden) { hideSelBar(); clearNativeSelection(); }
+  }
+});
+
+// Due finestre aperte: al ritorno in primo piano si rilegge il capitolo.
+window.addEventListener("focus", async () => {
+  if (!CH) return;
+  try {
+    CH = await api(`/api/chapters/${CH.id}`);
+    await refreshProject();
+    if (MODE === "bozze") await showDrafts();
+    else { renderCenter(); renderSide(); renderDock(); }
+  } catch { /* niente */ }
 });
 
 boot();

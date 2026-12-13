@@ -1,6 +1,6 @@
 /**
- * Test del server sull'andata e ritorno del lavoro, compreso il caso della
- * chat su un paragrafo approvato: le proposte si devono poter decidere.
+ * Test del server sul lavoro a capitoli: traduzione, stati calcolati,
+ * chiusura della revisione, bozze, approvazione finale, titolo e chat.
  *
  * Il test copia `server/` e `data/` in una cartella temporanea e lavora lì:
  * il libro vero non viene toccato.
@@ -29,159 +29,189 @@ function noThrow(name, fn) {
   try { fn(); return true; } catch (e) { console.log("      errore: " + e.message); return false; }
 }
 
-const block = store.projectInfo().blocks.find(b => b.kind === "text");
-if (!block) {
-  console.log("Nessun paragrafo di testo: impossibile provare.");
-  process.exit(1);
+/* Capitolo 106: paragrafi 3, 4, 5, 6. Il demo copre 3, 4, 5. */
+const NODE = 106;
+const IDS = [3, 4, 5, 6];
+const view = id => store.view(id);
+const chapter = () => store.chapterView(NODE);
+
+function clean() {
+  for (const id of IDS) store.reset(id);
+  const rec = store.chapterView(NODE);
+  void rec;
 }
-const id = block.id;
-const BASE = "Alice stava cominciando a sentirsi molto stanca di stare seduta.";
-const FROM = "Alice stava cominciando";
-const view = () => store.view(id);
-/** Le prime parole del testo di adesso: la chat cambia solo stringhe che esistono. */
-const firstWords = () => view().text.trim().split(/\s+/).slice(0, 3).join(" ");
 
-/* ---------------------------------------------------- punto di partenza */
-store.reset(id);
-store.setText(id, BASE);
-ok("0. punto di partenza pulito", view().text === BASE && view().status === "ready", view().status);
+const demoOut = (proposals = []) => ({
+  provider: "demo",
+  titolo: "Capitolo VI — Maiale e pepe",
+  paragrafi: IDS.map(id => ({ id, testo: `Testo italiano del paragrafo ${id}.` })),
+  proposte: proposals
+});
 
-/* ---------------------------------------------------- correzione a mano */
-store.setText(id, BASE + " Aggiunta.");
-ok("1. la correzione a mano cambia il testo", view().text.endsWith("Aggiunta."));
-ok("1. il registro segna l’azione", view().canUndo && view().history.length > 0);
+clean();
 
-store.undo(id);
-ok("2. Annulla riporta il testo di prima", view().text === BASE, view().text.slice(-20));
-ok("2. ora si può ripetere", view().canRedo);
+/* ------------------------------------------------------- punto di partenza */
+ok("0. il capitolo parte vuoto", chapter().status === "empty", chapter().status);
+ok("0. il capitolo ha quattro paragrafi", chapter().ids.join() === IDS.join(), chapter().ids.join());
 
-store.redo(id);
-ok("3. Ripeti rimette la correzione", view().text.endsWith("Aggiunta."));
+/* ------------------------------------------------------- traduzione */
+let out = store.chapterTranslate(NODE, demoOut([
+  { id: 3, from: "Testo italiano del paragrafo 3.", to: "Testo italiano del paragrafo 3, rifatto.", why: "prova" }
+]));
+ok("1. la traduzione riempie tutti i paragrafi", out.paragraphs.every(p => p.text.trim()));
+ok("1. il testo arriva nei paragrafi", view(4).text === "Testo italiano del paragrafo 4.");
+ok("1. il titolo viene salvato", out.titleIt === "Capitolo VI — Maiale e pepe", out.titleIt);
+ok("1. lo stato è «In revisione»", out.status === "revisione", out.status);
+ok("1. la proposta è aperta", out.open === 1, `open=${out.open}`);
+ok("1. la parte in attesa è marcata «pend»",
+  chapter().paragraphs.find(p => p.id === 3).segs.some(s => s.st === "pend"),
+  JSON.stringify(chapter().paragraphs.find(p => p.id === 3).segs.map(s => s.st || "-")));
 
-store.undo(id);
-ok("4. secondo Annulla torna al testo iniziale", view().text === BASE);
+/* ------------------------------------------------------- blocco della consegna */
+let blocked = false;
+try { store.chapterHandoff(NODE); } catch (e) { blocked = e.status === 409; }
+ok("2. «Chiudi la revisione» si blocca con proposte aperte", blocked);
 
-/* ---------------------------------------------------- consegna e approvazione */
-store.handoff(id);
-ok("5. consegna all’editor", view().handed === true);
+/* ------------------------------------------------------- decisione e chiusura */
+const editId = chapter().paragraphs.find(p => p.id === 3).edits[0].id;
+store.decide(3, editId, "accept");
+ok("3. accettare cambia il testo", view(3).text.includes("rifatto"));
+ok("3. la parte accettata è marcata «acc»", view(3).segs.some(s => s.st === "acc"),
+  JSON.stringify(view(3).segs.map(s => s.st || "-")));
+ok("3. senza proposte aperte lo stato è «Pronto»", chapter().status === "pronto", chapter().status);
 
-store.approve(id);
-ok("6. approvazione", view().approved === true);
+store.chapterHandoff(NODE);
+ok("4. «Chiudi la revisione» porta il capitolo nelle bozze", chapter().status === "handed", chapter().status);
+ok("4. tutti i paragrafi sono consegnati", chapter().paragraphs.every(p => p.handed));
 
-store.reopen(id);
-ok("7. Riapri funziona anche dopo l’approvazione", view().approved === false && view().handed === false,
-  `approved=${view().approved} handed=${view().handed}`);
+/* ------------------------------------------------------- bozze e approvazione */
+const drafts = store.drafts();
+ok("5. le bozze elencano i capitoli in ordine di lettura", drafts.chapters.map(c => c.id).join() === "101,102,106,107", drafts.chapters.map(c => c.id).join());
+const inDrafts = drafts.chapters.find(c => c.id === NODE);
+ok("5. il capitolo nelle bozze porta il testo", inDrafts.paragraphs.length === 4);
+ok("5. gli altri capitoli restano senza testo", drafts.chapters.find(c => c.id === 107).paragraphs.length === 0);
 
-store.undo(id);
-ok("7b. Annulla rimette l’approvazione", view().approved === true);
+store.chapterApprove(NODE);
+ok("6. approvazione finale", chapter().status === "approved", chapter().status);
+ok("6. il contatore delle bozze cresce", store.chaptersProgress().approved >= 1);
 
-store.redo(id);
-ok("7c. Ripeti riapre di nuovo", view().approved === false);
+/* ------------------------------------------------------- correzione nelle bozze */
+store.setText(4, "Testo corretto a mano.");
+ok("7. una correzione toglie l’approvazione", chapter().status === "handed", chapter().status);
+store.chapterUndo(NODE);
+ok("7. Annulla del capitolo toglie l’ultima approvazione", chapter().status === "handed", chapter().status);
+store.chapterApprove(NODE);
+store.undo(4);
+ok("7b. Annulla del paragrafo rimette testo e approvazione",
+  view(4).text === "Testo italiano del paragrafo 4." && chapter().status === "approved", chapter().status);
+store.chapterReopen(NODE);
+ok("8. «Riapri la revisione» torna al lavoro", chapter().status === "pronto", chapter().status);
 
-/* ---------------------------------------------------- proposte e decisioni */
-store.suggestionsMerged(id, { text: "", edits: [{ from: FROM, to: "PROVA", why: "test", kind: "idiomatico" }] });
-let v = view();
-ok("8. la proposta è aperta", v.open === 1, `open=${v.open}`);
+/* ------------------------------------------------------- proposta superata */
+out = store.chapterTranslate(NODE, {
+  provider: "demo",
+  titolo: "",
+  paragrafi: [],
+  proposte: [{ id: 5, from: "Testo italiano del paragrafo 5.", to: "Altro.", why: "prova" }]
+});
+ok("9. una nuova traduzione propone sul testo che c’è", out.open === 1, `open=${out.open}`);
+store.setText(5, "Testo riscritto da zero.");
+ok("9. una correzione a mano rende la proposta «superata»", view(5).open === 0 && view(5).edits.every(e => e.st !== "pend"));
 
-const editId = v.edits.find(e => e.st === "pend").id;
-store.decide(id, editId, "accept");
-ok("9. accettare cambia il testo", view().text.includes("PROVA"));
+/* ------------------------------------------------------- rifiuta tutte */
+store.chapterTranslate(NODE, {
+  provider: "demo",
+  titolo: "",
+  paragrafi: [],
+  proposte: [
+    { id: 3, from: view(3).text, to: view(3).text + " Uno.", why: "prova" },
+    { id: 4, from: view(4).text, to: view(4).text + " Due.", why: "prova" }
+  ]
+});
+ok("10. due proposte aperte", chapter().open === 2, `open=${chapter().open}`);
+const rejected = store.rejectAllInChapter(NODE);
+ok("10. «Rifiuta tutte» le chiude", rejected.rejected === 2 && rejected.open === 0, JSON.stringify({ r: rejected.rejected, o: rejected.open }));
+ok("10. il capitolo torna «Pronto»", chapter().status === "pronto", chapter().status);
+ok("10. la parte rifiutata resta marcata «rej»", view(3).segs.some(s => s.st === "rej"),
+  JSON.stringify(view(3).segs.map(s => s.st || "-")));
+ok("10. la proposta rifiutata si può riaprire", view(3).edits.some(e => e.st === "rej"));
 
-store.decide(id, editId, "undo");
-ok("10. Annulla la decisione rimette la proposta in attesa",
-  view().edits.find(e => e.id === editId).st === "pend");
+/* ------------------------------------------------------- capitolo parziale */
+store.reset(6);
+ok("11. con un paragrafo vuoto il capitolo è «Parziale»", chapter().status === "parziale", chapter().status);
+blocked = false;
+try { store.chapterHandoff(NODE); } catch (e) { blocked = e.status === 409 && /Mancano/.test(e.message); }
+ok("11. la consegna dice quali paragrafi mancano", blocked);
 
-store.decideAll(id, "accept");
-ok("11. Accetta tutte", view().open === 0 && view().text.includes("PROVA"), `open=${view().open}`);
+/* ------------------------------------------------------- titolo a mano */
+store.setChapterTitle(NODE, "Capitolo VI — Il maiale e il pepe");
+ok("12. il titolo si corregge a mano", chapter().titleIt === "Capitolo VI — Il maiale e il pepe", chapter().titleIt);
 
-/* ---------------------------------------------------- chat su paragrafo approvato */
-store.handoff(id);
-store.approve(id);
-ok("12. di nuovo approvato", view().approved === true);
+/* ------------------------------------------------------- chat del capitolo */
+const beforeChat = view(3).text;
+const chatOut = {
+  provider: "demo",
+  answer: "Ho cambiato una frase.",
+  edits: [{ pid: 3, from: beforeChat.split(" ").slice(0, 2).join(" "), to: "Nuove parole", why: "prova" }],
+  rule: null
+};
+const afterChat = store.addChapterChatFromHelper(NODE, chatOut);
+ok("13. la chat cambia il testo del paragrafo giusto", view(3).text !== beforeChat && view(3).text.startsWith("Nuove parole"), view(3).text.slice(0, 40));
+ok("13. il messaggio resta nella chat del capitolo", afterChat.chat.length >= 1);
+const last = afterChat.chat[afterChat.chat.length - 1];
+store.undoChapterChat(NODE, last.id);
+ok("14. Annulla della chat rimette il testo", view(3).text === beforeChat, view(3).text.slice(0, 40));
 
-store.addChatFromHelper(id, { answer: "ok", edits: [{ from: firstWords(), to: "CHAT", why: "test" }], rule: null });
-v = view();
-let last = v.chat[v.chat.length - 1];
-ok("13. la chat non tocca un paragrafo approvato", v.text.includes("PROVA") && !v.text.includes("CHAT"));
-ok("13. le modifiche diventano proposte", v.open === 1 && last.held === true, `open=${v.open} held=${last.held}`);
-ok("13. l’approvazione resta", v.approved === true);
+/* il paragrafo 6 era vuoto: lo riempio per poter consegnare */
+store.chapterTranslate(NODE, { provider: "demo", titolo: "", paragrafi: [{ id: 6, testo: "Paragrafo sei." }], proposte: [] }, [6]);
 
-/* il difetto: prima «Accetta» rispondeva «paragrafo approvato» */
-const heldEdit = v.edits.find(e => e.st === "pend").id;
-ok("14. Accetta su un paragrafo approvato adesso funziona",
-  noThrow("decide", () => store.decide(id, heldEdit, "accept")));
-v = view();
-ok("14. il testo cambia davvero", v.text.includes("CHAT"), v.text.slice(0, 40));
-ok("14. il paragrafo si riapre da solo", v.approved === false && v.handed === false,
-  `approved=${v.approved} handed=${v.handed}`);
+/* ------------------------------------------------------- chat su approvato */
+store.chapterHandoff(NODE);
+store.chapterApprove(NODE);
+ok("15. capitolo approvato prima della chat", chapter().status === "approved");
+store.addChapterChatFromHelper(NODE, {
+  provider: "demo",
+  answer: "ok",
+  edits: [{ pid: 3, from: view(3).text.split(" ").slice(0, 2).join(" "), to: "Cambiato", why: "prova" }],
+  rule: null
+});
+ok("15. una modifica dalla chat riporta il capitolo nelle bozze", chapter().status === "handed", chapter().status);
 
-store.undo(id);
-v = view();
-ok("15. Annulla rimette approvazione e proposta", v.approved === true && v.open === 1,
-  `approved=${v.approved} open=${v.open}`);
+/* ------------------------------------------------------- paragrafo: annulla e ripeti */
+store.reset(3);
+const BASE = "Alice stava cominciando a sentirsi stanca.";
+store.setText(3, BASE);
+store.setText(3, BASE + " Aggiunta.");
+ok("16. correzione a mano e registro", view(3).text.endsWith("Aggiunta.") && view(3).canUndo);
+store.undo(3);
+ok("16. Annulla del paragrafo", view(3).text === BASE);
+store.redo(3);
+ok("16. Ripeti del paragrafo", view(3).text.endsWith("Aggiunta."));
 
-/* con il pulsante della chat: riapri, poi decidi */
-store.reopen(id);
-ok("16. «Riapri e decidi» riapre il paragrafo", view().approved === false && view().handed === false);
-const heldEdit2 = view().edits.find(e => e.st === "pend").id;
-ok("16. dopo la riapertura Accetta funziona",
-  noThrow("decide", () => store.decide(id, heldEdit2, "accept")) && view().text.includes("CHAT"));
-
-/* ---------------------------------------------------- rifiuto su approvato */
-store.handoff(id);
-store.approve(id);
-store.addChatFromHelper(id, { answer: "ok", edits: [{ from: firstWords(), to: "RIFIUTO", why: "test" }], rule: null });
-const heldEdit3 = view().edits.find(e => e.st === "pend").id;
-ok("17. Rifiuta su un paragrafo approvato funziona",
-  noThrow("decide", () => store.decide(id, heldEdit3, "reject")));
-v = view();
-ok("17. la proposta risulta rifiutata", v.edits.find(e => e.id === heldEdit3).st === "rej");
-ok("17. anche il rifiuto riapre il paragrafo", v.approved === false);
-
-/* ---------------------------------------------------- decidi tutte su approvato */
-store.handoff(id);
-store.approve(id);
-store.addChatFromHelper(id, { answer: "ok", edits: [{ from: firstWords(), to: "TUTTE1", why: "test" }], rule: null });
-store.addChatFromHelper(id, { answer: "ok", edits: [{ from: firstWords(), to: "TUTTE2", why: "test" }], rule: null });
-v = view();
-ok("18. due proposte aperte su un paragrafo approvato", v.open === 2 && v.approved === true, `open=${v.open}`);
-ok("18. Decidi tutte funziona", noThrow("decideAll", () => store.decideAll(id, "accept")));
-v = view();
-ok("18. il paragrafo si riapre", v.approved === false && v.open <= 1,
-  `approved=${v.approved} open=${v.open}`);
-
-/* ---------------------------------------------------- chat su paragrafo aperto */
-store.reopen(id);
-if (view().handed) store.reopen(id);
-store.addChatFromHelper(id, { answer: "ok", edits: [{ from: firstWords(), to: "APPLICA", why: "test" }], rule: null });
-v = view();
-last = v.chat[v.chat.length - 1];
-ok("19. su un paragrafo aperto la chat applica", v.text.includes("APPLICA"), v.text.slice(0, 40));
-ok("19. il messaggio non è «held»", last.held === false);
-
-store.undoChat(id, last.id);
-ok("20. Annulla della chat riporta il testo", !view().text.includes("APPLICA"));
-
-/* ---------------------------------------------------- regole */
+/* ------------------------------------------------------- regole del libro */
 const before = store.memory().rules.length;
 const added = store.addRule({ text: "Regola di prova e2e", avoid: "" });
 store.deleteRule(added.added);
 let mem = store.memory();
-ok("21. la regola eliminata va nel cesto", mem.rules.length === before && mem.trash.some(t => t.id === added.added));
+ok("17. la regola eliminata va nel cesto", mem.rules.length === before && mem.trash.some(t => t.id === added.added));
 store.restoreRule(added.added);
 mem = store.memory();
-ok("22. Ripristina rimette la regola", mem.rules.some(r => r.id === added.added));
+ok("18. Ripristina rimette la regola", mem.rules.some(r => r.id === added.added));
 store.deleteRule(added.added);
 
-/* ---------------------------------------------------- ricomincia */
-store.reset(id);
-ok("23. Ricomincia svuota il paragrafo", view().text === "" && view().status === "empty");
-store.undo(id);
-ok("23b. Annulla riporta il testo dopo Ricomincia", view().text.length > 0);
+/* ------------------------------------------------------- salvataggio su disco */
+const saved = JSON.parse(fs.readFileSync(path.join(TMP, "data", "state.json"), "utf8"));
+ok("19. lo stato è su disco con le cronologie dei capitoli", !!saved.chapters && Object.keys(saved.chapters).length > 0);
+ok("19. i paragrafi restano salvati", !!saved.paragraphs["3"]);
 
-/* ---------------------------------------------------- registro */
-for (let i = 0; i < 30; i++) store.setText(id, "riga " + i);
-ok("24. il registro tiene al massimo 20 azioni", view().history.length === 20, `${view().history.length}`);
+/* ----------------------------------------------- escludi e rimetti un blocco */
+const blocco7 = () => store.projectInfo().blocks.find(b => b.id === 7);
+const source7 = blocco7().source;
+store.setBlock({ id: 7, kind: "skip" });
+ok("20. «Escludi» mette da parte il blocco", blocco7().kind === "skip", blocco7().kind);
+store.setBlock({ id: 7, kind: "text" });
+ok("20. «Rimetti» riporta il blocco nel testo", blocco7().kind === "text", blocco7().kind);
+ok("20. «Rimetti» non perde il testo originale", blocco7().source === source7, String(blocco7().source).slice(0, 40));
 
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${pass}/${pass + fail} test superati`);

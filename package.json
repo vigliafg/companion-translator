@@ -11,7 +11,9 @@
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
     "test": "node test/store.test.mjs",
-    "test:e2e": "node test/app.e2e.mjs"
+    "test:e2e": "node test/app.e2e.mjs",
+    "test:e2e:colori": "node test/colors.e2e.mjs",
+    "test:e2e:due-capitoli": "node test/two-chapters.e2e.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0"

@@ -21,6 +21,8 @@ let byId = new Map();
 let paras = [];
 let chapters = [];
 let where = new Map();
+let units = new Map();
+let unitOrder = [];
 reindex();
 
 function readDoc() {
@@ -49,6 +51,41 @@ function reindex() {
     }
   }
   for (const p of paras) if (!state.paragraphs[p.id]) state.paragraphs[p.id] = blank(p.id);
+
+  units = new Map();
+  unitOrder = [];
+  for (const c of chapters) registerUnit(c, null, 0);
+}
+
+/* Unità di lavoro: un capitolo o un sottocapitolo. I paragrafi di un capitolo
+ *  sono i suoi più quelli dei sottocapitoli; un sottocapitolo ha solo i suoi. */
+function registerUnit(node, parentId, depth) {
+  const unit = {
+    id: Number(node.id),
+    title: node.title,
+    level: node.level || 1,
+    depth,
+    parentId,
+    paragraphs: [...(node.paragraphs || [])],
+    subs: (node.subs || []).map(s => Number(s.id))
+  };
+  units.set(unit.id, unit);
+  unitOrder.push(unit.id);
+  for (const s of node.subs || []) {
+    const child = registerUnit(s, unit.id, depth + 1);
+    for (const p of child.paragraphs) unit.paragraphs.push(p);
+  }
+  return unit;
+}
+
+function unitOf(nodeId) {
+  const u = units.get(Number(nodeId));
+  if (!u) throw httpError(404, "Capitolo non trovato.");
+  return u;
+}
+
+function unitIds(nodeId) {
+  return unitOf(nodeId).paragraphs.map(p => p.id);
 }
 
 function blank(id) {
@@ -69,6 +106,14 @@ function readState() {
           ed.h = "ai";
           if (!["letterale", "idiomatico", "voce"].includes(ed.kind)) ed.kind = "idiomatico";
         }
+      }
+      if (!raw.chapters || typeof raw.chapters !== "object") raw.chapters = {};
+      for (const rec of Object.values(raw.chapters)) {
+        if (!rec || typeof rec !== "object") continue;
+        if (typeof rec.titleIt !== "string") rec.titleIt = "";
+        if (!Array.isArray(rec.chat)) rec.chat = [];
+        if (!Array.isArray(rec.history)) rec.history = [];
+        if (!Array.isArray(rec.future)) rec.future = [];
       }
       return raw;
     }
@@ -191,7 +236,11 @@ export function render(e) {
   const pend = new Array(text.length).fill(null);
   const live = [];
   for (const ed of e.edits.filter(x => x.st === "pend")) {
-    const i = text.indexOf(ed.from);
+    /* Una proposta non si colora sopra un testo già accettato: lì non si può
+     *  applicare, e il grigio resterebbe per sempre senza diventare verde. */
+    const free = i => i >= 0 && [...Array(ed.from.length)].every((_, k) => !eid[i + k]);
+    let i = text.indexOf(ed.from);
+    while (i >= 0 && !free(i)) i = text.indexOf(ed.from, i + 1);
     if (i < 0) { ed.st = "sup"; continue; }
     live.push(ed);
     for (let k = i; k < i + ed.from.length; k++) {
@@ -200,16 +249,30 @@ export function render(e) {
     }
   }
 
+  /* Le proposte rifiutate restano visibili in rosso: il traduttore vede cosa
+   *  ha scartato e può rimetterle in attesa. */
+  const rej = new Array(text.length).fill(null);
+  for (const ed of e.edits.filter(x => x.st === "rej")) {
+    const i = text.indexOf(ed.from);
+    if (i < 0) continue;
+    for (let k = i; k < i + ed.from.length; k++) {
+      if (pend[k]) continue;
+      const hit = rej[k];
+      rej[k] = { ids: [...new Set([...(hit ? hit.ids : []), ed.id])] };
+    }
+  }
+
   const segs = [];
   let i = 0;
   while (i < text.length) {
     let j = i + 1;
     const same = (a, b) => (a ? a.ids.join() : "") === (b ? b.ids.join() : "");
-    while (j < text.length && src[j] === src[i] && same(pend[j], pend[i]) && eid[j] === eid[i]) j++;
+    while (j < text.length && src[j] === src[i] && same(pend[j], pend[i]) && same(rej[j], rej[i]) && eid[j] === eid[i]) j++;
     const seg = { t: text.slice(i, j) };
     if (src[i]) seg.src = src[i];
-    if (eid[i]) seg.editId = eid[i];
-    if (pend[i]) { seg.pend = true; seg.ids = pend[i].ids; }
+    if (eid[i]) { seg.editId = eid[i]; seg.st = "acc"; }
+    if (pend[i]) { seg.pend = true; seg.ids = pend[i].ids; seg.st = "pend"; }
+    else if (rej[i]) { seg.rids = rej[i].ids; seg.st = "rej"; }
     segs.push(seg);
     i = j;
   }
@@ -228,15 +291,13 @@ export function view(id, checksFor) {
     status,
     text,
     segs,
+    source: p ? p.source || "" : "",
     open,
     manual: e.manual,
     where: where.get(Number(id)) || null,
     edits: e.edits.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null, st: x.st })),
     openEdits: live.map(x => ({ id: x.id, h: x.h, kind: x.kind, from: x.from, to: x.to, why: x.why, warn: x.warn || null })),
     handed: e.handed,
-    canAsk: shouldAsk(id),
-    notes: (e.notes || []).map(n => ({ id: n.id, where: n.where, selection: n.selection, question: n.question, answer: n.answer, from: n.from, to: n.to, why: n.why, st: n.st, at: n.at })),
-    chat: chat(id),
     approved: e.approved,
     history: (e.history || []).map(h => ({ at: h.at, who: h.who, what: h.what })),
     canUndo: (e.history || []).length > 0,
@@ -256,8 +317,32 @@ function leafOf(p) {
     label: (v.text || p.source || "").replace(/\s+/g, " ").slice(0, 64),
     status: v.status,
     approved: v.approved,
+    handed: v.handed,
+    open: v.open,
+    hasText: !!v.text.trim(),
     words: v.words
   };
+}
+
+/* Stato del capitolo, calcolato dai paragrafi. Una sola verità. */
+function statusFromItems(items) {
+  if (!items.length) return "empty";
+  const texted = items.filter(i => i.hasText);
+  if (!texted.length) return "empty";
+  if (texted.length < items.length) return "parziale";
+  if (items.every(i => i.approved)) return "approved";
+  if (items.every(i => i.handed)) return "handed";
+  if (items.some(i => i.open > 0)) return "revisione";
+  return "pronto";
+}
+
+function statusOfViews(views) {
+  return statusFromItems(views.map(v => ({
+    approved: v.approved,
+    handed: v.handed,
+    open: v.open,
+    hasText: !!String(v.text || "").trim()
+  })));
 }
 
 function rollup(node) {
@@ -267,12 +352,12 @@ function rollup(node) {
   const approved = items.filter(i => i.approved).length;
   const total = items.length;
   const words = items.reduce((n, i) => n + i.words, 0);
-  const status = total === 0 ? "empty"
-    : approved === total ? "done"
-      : items.some(i => i.status !== "empty") ? "working" : "todo";
+  const rec = (state.chapters || {})[String(node.id)] || {};
+  const status = statusFromItems(items);
   return {
     id: node.id,
     title: node.title,
+    titleIt: rec.titleIt || "",
     level: node.level,
     approved,
     total,
@@ -294,6 +379,7 @@ export function summary() {
     glossary: doc.glossary || [],
     helpers: HELPERS,
     chapters: chapters.map(rollup),
+    chaptersProgress: chaptersProgress(),
     document: {
       name: doc.name || doc.title || "",
       blocks: doc.blocks.length,
@@ -307,6 +393,17 @@ export function summary() {
 export function progress() {
   const all = paras.map(p => view(p.id));
   return { approved: all.filter(v => v.approved).length, total: all.length };
+}
+
+export function chaptersProgress() {
+  const list = chapters.map(c => statusOfViews(unitIds(c.id).map(id => view(id))));
+  return {
+    total: list.length,
+    approved: list.filter(s => s === "approved").length,
+    handed: list.filter(s => s === "handed").length,
+    working: list.filter(s => s === "revisione" || s === "pronto" || s === "parziale").length,
+    empty: list.filter(s => s === "empty").length
+  };
 }
 
 /* ------------------------------------------------------------ testo */
@@ -342,72 +439,20 @@ export function guardEdit(base, from, to) {
 
 const stripOuter = s => String(s || "").trim().replace(/^«\s*/, "").replace(/\s*»$/, "").trim();
 
-/** Il modello a volte mette le virgolette attorno alla stringa. Cerco la stringa
- *  nel testo, con e senza caporali, e torno quella che esiste davvero. */
+/** Il modello a volte mette le virgolette attorno alla stringa, o usa apostrofi
+ *  e virgolette diversi. Cerco la stringa nel testo e torno quella vera. */
+const samePunct = s => String(s).replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
+
 function resolveFrom(base, from) {
   for (const c of [from, stripOuter(from)]) {
     if (c && base.includes(c)) return { text: c, stripped: c !== from };
   }
+  for (const c of [from, stripOuter(from)]) {
+    if (!c) continue;
+    const i = samePunct(base).indexOf(samePunct(c));
+    if (i >= 0) return { text: base.slice(i, i + c.length), stripped: true };
+  }
   return null;
-}
-
-/** L'aiutante parte da solo quando apri un paragrafo, se c'è qualcosa da fare. */
-export function shouldAsk(id) {
-  const e = entry(id);
-  if (e.approved || e.handed) return false;
-  if (!e.base.trim()) return true;
-  if (e.edits.some(x => x.st === "pend")) return false;
-  return e.askedFor !== e.base;
-}
-
-export function suggestionsMerged(id, out) {
-  const e = entry(id);
-  compact(e);
-  pushHistory(e, "proposte dell’aiutante", "aiutante");
-  const fresh = italianQuotes(String(out.text || "").trim());
-  if (!e.base.trim()) {
-    const bad = firstVersionProblem(byId.get(Number(e.id))?.source || "", fresh);
-    if (bad) throw httpError(502, `L’aiutante non ha tradotto il paragrafo. ${bad} Riprova con «Chiedi di nuovo».`);
-    e.base = fresh;
-    e.manual = false;
-  }
-  e.edits = e.edits.filter(x => x.st !== "pend");
-
-  const list = [];
-  for (const raw of (Array.isArray(out.edits) ? out.edits : [])) {
-    if (!raw || list.length >= 4) continue;
-    const from = clean(italianQuotes(raw.from));
-    if (!from) continue;
-    const hit = resolveFrom(e.base, from);
-    if (!hit) continue;
-    let to = clean(italianQuotes(raw.to));
-    if (hit.stripped) to = stripOuter(to);
-    if (!to || hit.text === to) continue;
-    if ((doc.glossary || []).some(g => to.toLowerCase().includes(g.src.toLowerCase()))) continue;
-    list.push({
-      from: hit.text,
-      to,
-      why: String(italianQuotes(raw.why) || "").slice(0, 240),
-      kind: KINDS.includes(raw.kind) ? raw.kind : "idiomatico",
-      warn: guardEdit(e.base, hit.text, to)
-    });
-  }
-
-  e.askedFor = e.base;
-
-  list.forEach((x, i) => e.edits.push({
-    id: `ai-${Date.now().toString(36)}-${i}`,
-    h: "ai",
-    kind: x.kind,
-    from: x.from,
-    to: x.to,
-    why: x.why,
-    warn: x.warn || null,
-    st: "pend"
-  }));
-
-  persist();
-  return view(id);
 }
 
 export function decide(id, editId, action) {
@@ -445,36 +490,6 @@ export function decide(id, editId, action) {
   return view(id);
 }
 
-/** Accetta o rifiuta tutte le proposte aperte. Le proposte fermate dai
- *  controlli restano aperte: il traduttore le guarda una per una. */
-export function decideAll(id, action) {
-  const e = entry(id);
-  if (e.handed && !e.approved) throw httpError(409, "Paragrafo consegnato. Riapri le decisioni.");
-  if (!["accept", "reject"].includes(action)) throw httpError(400, "Azione non valida.");
-  const pend = e.edits.filter(x => x.st === "pend");
-  if (!pend.length) throw httpError(409, "Nessuna proposta aperta.");
-  pushHistory(e, e.approved ? "decidi tutte su un paragrafo approvato"
-    : action === "accept" ? "accetta tutte le proposte" : "rifiuta tutte le proposte");
-  if (e.approved) { e.approved = false; e.handed = false; }
-  let decided = 0, skipped = 0;
-  for (const ed of pend) {
-    if (action === "reject") { ed.st = "rej"; decided++; continue; }
-    if (ed.warn) { skipped++; continue; }
-    ed.st = "acc";
-    const { text } = render(e);
-    const start = text.indexOf(ed.to);
-    const span = start < 0 ? null : { start, end: start + ed.to.length };
-    for (const other of e.edits) {
-      if (other === ed || other.st !== "pend" || !span) continue;
-      const i = text.indexOf(other.from);
-      if (i >= 0 && i < span.end && span.start < i + other.from.length) other.st = "sup";
-    }
-    decided++;
-  }
-  persist();
-  return { ...view(id), decided, skipped };
-}
-
 /** Se non ci sono proposte aperte, il testo mostrato diventa la base.
  *  Così le modifiche già accettate non restano appese e una nuova proposta
  *  trova sempre il testo che il traduttore vede. Senza proposte aperte non
@@ -496,65 +511,18 @@ function absorb(e) {
   e.edits = [];
 }
 
-/** Correzione a mano: vale anche su paragrafo consegnato o approvato. */
+/** Correzione a mano: vale anche su paragrafo consegnato o approvato.
+ *  Se il paragrafo era approvato, l'approvazione torna indietro: il testo è
+ *  cambiato, l'✓ lo dà di nuovo il traduttore. */
 export function setText(id, text) {
   const e = entry(id);
   if (String(text || "") === render(e).text) return view(id);
   pushHistory(e, "correzione a mano");
   absorb(e);
   e.base = String(text || "");
+  if (e.approved) e.approved = false;
   e.manual = true;
   e.askedFor = "";
-  persist();
-  return view(id);
-}
-
-/* ------------------------------------------------------ domande e proposte */
-
-export function addNote(id, note) {
-  const e = entry(id);
-  e.notes = e.notes || [];
-  const n = {
-    id: `n-${Date.now().toString(36)}`,
-    at: new Date().toISOString(),
-    where: note.where === "source" ? "source" : "translation",
-    selection: String(note.selection || "").slice(0, 400),
-    question: String(note.question || "").slice(0, 400),
-    answer: String(note.answer || ""),
-    from: String(note.from || ""),
-    to: String(note.to || ""),
-    why: String(note.why || ""),
-    st: note.from ? "pend" : "info"
-  };
-  e.notes.push(n);
-  persist();
-  return { note: n, paragraph: view(id) };
-}
-
-/** Applica la proposta di una nota: cambia il testo solo su clic. */
-export function applyNote(id, noteId) {
-  const e = entry(id);
-  const n = (e.notes || []).find(x => x.id === noteId);
-  if (!n) throw httpError(404, "Nota non trovata.");
-  if (n.st !== "pend") throw httpError(409, "Nota già decisa.");
-  const text = render(e).text;
-  const i = text.indexOf(n.from);
-  if (i < 0) throw httpError(409, "La parte da cambiare non è più nel testo.");
-  pushHistory(e, "nota applicata");
-  absorb(e);
-  e.base = text.slice(0, i) + n.to + text.slice(i + n.from.length);
-  e.sig = [...new Set([...(e.sig || []), n.to.trim()])];
-  e.manual = true;
-  n.st = "app";
-  persist();
-  return view(id);
-}
-
-export function dismissNote(id, noteId) {
-  const e = entry(id);
-  const n = (e.notes || []).find(x => x.id === noteId);
-  if (!n) throw httpError(404, "Nota non trovata.");
-  n.st = "no";
   persist();
   return view(id);
 }
@@ -620,166 +588,6 @@ export function restoreRule(id) {
   doc.rules.push({ id: t.id, text: t.text, avoid: t.avoid || "", at: t.at || new Date().toISOString() });
   persistDoc();
   return memory();
-}
-
-/* ------------------------------------------------ chat con l'aiutante */
-
-const CHAT_MAX = 40;
-
-function chatList(id) {
-  const e = entry(id);
-  if (!Array.isArray(e.chat)) e.chat = [];
-  return e.chat;
-}
-
-export function chat(id) {
-  return chatList(id).map(m => ({
-    id: m.id,
-    role: m.role === "you" ? "you" : "ai",
-    text: m.text,
-    edits: m.edits || [],
-    rule: m.rule || null,
-    before: m.before ?? null,
-    was: m.was || null,
-    held: !!m.held,
-    undone: !!m.undone,
-    at: m.at
-  }));
-}
-
-export function addChatFromTranslator(id, text) {
-  const list = chatList(id);
-  list.push({
-    id: `c-${Date.now().toString(36)}`,
-    role: "you",
-    text: String(text || "").slice(0, 2000),
-    edits: [],
-    at: new Date().toISOString()
-  });
-  entry(id).chat = list.slice(-CHAT_MAX);
-  persist();
-  return chat(id);
-}
-
-/** L'aiutante cambia il testo da solo. Tiene il testo di prima, così il
- *  traduttore può annullare la modifica con un clic. */
-export function addChatFromHelper(id, out) {
-  const e = entry(id);
-  const list = chatList(id);
-  compact(e);
-  const before = render(e).text;
-  const applied = [];
-  let next = before;
-
-  for (const raw of (Array.isArray(out.edits) ? out.edits : []).slice(0, 6)) {
-    const from = clean(italianQuotes(raw.from));
-    if (!from) continue;
-    const hit = resolveFrom(next, from);
-    if (!hit) continue;
-    let to = clean(italianQuotes(raw.to));
-    if (hit.stripped) to = stripOuter(to);
-    if (!to || hit.text === to) continue;
-    if ((doc.glossary || []).some(g => to.toLowerCase().includes(g.src.toLowerCase()))) continue;
-    const i = next.indexOf(hit.text);
-    next = next.slice(0, i) + to + next.slice(i + hit.text.length);
-    applied.push({ from: hit.text, to, why: cleanRule(raw.why) });
-  }
-
-  const rule = out.rule && cleanRule(out.rule.text).length >= 3
-    ? { text: cleanRule(out.rule.text), avoid: cleanRule(out.rule.avoid) }
-    : null;
-  /* Paragrafo approvato: la chat non tocca il testo. Le modifiche diventano
-   * proposte aperte, così l'approvazione resta del traduttore. */
-  const held = e.approved && applied.length > 0;
-  const was = applied.length && !held ? { approved: e.approved, handed: e.handed } : null;
-
-  list.push({
-    id: `c-${Date.now().toString(36)}-a`,
-    role: "ai",
-    text: italianQuotes(String(out.answer || "").trim()) || "Il modello non ha risposto.",
-    edits: applied,
-    rule,
-    before: applied.length && !held ? before : null,
-    was,
-    held,
-    undone: false,
-    at: new Date().toISOString()
-  });
-  e.chat = list.slice(-CHAT_MAX);
-
-  if (held) {
-    pushHistory(e, "proposte dalla chat", "aiutante");
-    applied.forEach((x, i) => e.edits.push({
-      id: `ai-${Date.now().toString(36)}-c${i}`,
-      h: "ai",
-      kind: "idiomatico",
-      from: x.from,
-      to: x.to,
-      why: x.why,
-      warn: guardEdit(e.base, x.from, x.to),
-      st: "pend"
-    }));
-  } else if (applied.length) {
-    pushHistory(e, "modifica dalla chat", "aiutante");
-    absorb(e);
-    e.base = next;
-    e.manual = true;
-    e.askedFor = "";
-  }
-  persist();
-  return chat(id);
-}
-
-export function undoChat(id, msgId) {
-  const e = entry(id);
-  const list = chatList(id);
-  const i = list.findIndex(m => m.id === msgId);
-  if (i < 0) throw httpError(404, "Messaggio non trovato.");
-  const m = list[i];
-  if (!m.before) throw httpError(409, "Questo messaggio non ha cambiato il testo.");
-  if (m.undone) throw httpError(409, "Modifica già annullata.");
-  if (list.slice(i + 1).some(x => x.before && !x.undone)) throw httpError(409, "Annulla prima l’ultima modifica.");
-  pushHistory(e, "annulla la chat");
-  absorb(e);
-  e.base = m.before;
-  e.manual = true;
-  e.askedFor = "";
-  if (m.was) { e.approved = !!m.was.approved; e.handed = !!m.was.handed; }
-  m.undone = true;
-  persist();
-  return chat(id);
-}
-
-export function handoff(id) {
-  const e = entry(id);
-  const v = view(id);
-  if (!v.text.trim()) throw httpError(409, "Nessun testo da consegnare.");
-  if (v.open > 0) throw httpError(409, "Chiudi le decisioni aperte prima della consegna.");
-  pushHistory(e, "consegna all’editor");
-  e.handed = true;
-  persist();
-  return view(id);
-}
-
-export function approve(id) {
-  const e = entry(id);
-  if (!e.handed) throw httpError(409, "Prima consegna il paragrafo all’editor.");
-  if (!render(e).text.trim()) throw httpError(409, "Nessun testo da approvare.");
-  pushHistory(e, "approvazione");
-  e.approved = true;
-  persist();
-  return view(id);
-}
-
-/** Riapre il paragrafo. Vale anche dopo l'approvazione: il traduttore può
- *  sempre tornare indietro. Torna al lavoro, poi si consegna e si approva di nuovo. */
-export function reopen(id) {
-  const e = entry(id);
-  pushHistory(e, e.approved ? "riapertura dopo l’approvazione" : "riapertura delle decisioni");
-  e.approved = false;
-  e.handed = false;
-  persist();
-  return view(id);
 }
 
 export function reset(id) {
@@ -885,7 +693,7 @@ function replaceDocument({ name, blocks, why, force }) {
     rules: [],
     blocks
   };
-  state = { paragraphs: {} };
+  state = { paragraphs: {}, chapters: {} };
   reindex();
   persistDoc();
   persist();
@@ -929,11 +737,15 @@ export function setBlock({ id, kind, level }) {
   const b = doc.blocks.find(x => x.id === Number(id));
   if (!b) throw httpError(404, "Blocco non trovato.");
   if (b.demo) throw httpError(409, "Blocco del testo di esempio: non si cambia.");
+  /* Il blocco fuori dal testo tiene il suo testo in `source`. Nel tornare
+   *  dentro il testo il testo non si perde: si riusa quello che c'è. */
+  if (!b.source && b.text) b.source = b.text;
   if (kind === "skip") {
     b.kind = "skip";
+    delete b.text;
+    delete b.level;
   } else if (kind === "text") {
     b.kind = "text";
-    b.source = b.text;
     delete b.text;
     delete b.level;
   } else {
@@ -952,8 +764,416 @@ export function loadSample({ force = false } = {}) {
   const backup = backupCurrent("esempio");
   try { fs.unlinkSync(DOC); } catch {}
   doc = readDoc();
-  state = { paragraphs: {} };
+  state = { paragraphs: {}, chapters: {} };
   reindex();
   persist();
   return { ...documentInfo(), backup };
+}
+
+/* ============================================================== capitoli */
+
+/* Il lavoro è grande: si salva su disco da solo, poco dopo ogni azione, senza
+ *  scrivere dieci volte di seguito mentre si clicca. */
+let saveTimer = 0;
+
+function saveSoon() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = 0;
+    try { persist(); } catch (err) { console.error("Salvataggio non riuscito:", err.message); }
+  }, 300);
+}
+
+function saveNow() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  try { persist(); } catch (err) { console.error("Salvataggio non riuscito:", err.message); }
+}
+
+process.on("exit", saveNow);
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.once(sig, () => { saveNow(); process.exit(0); });
+}
+
+const CH_HIST_MAX = 20;
+
+function chapterRec(nodeId) {
+  unitOf(nodeId);
+  state.chapters = state.chapters || {};
+  const key = String(Number(nodeId));
+  if (!state.chapters[key]) state.chapters[key] = { titleIt: "", chat: [], history: [], future: [] };
+  const rec = state.chapters[key];
+  if (typeof rec.titleIt !== "string") rec.titleIt = "";
+  if (!Array.isArray(rec.chat)) rec.chat = [];
+  if (!Array.isArray(rec.history)) rec.history = [];
+  if (!Array.isArray(rec.future)) rec.future = [];
+  return rec;
+}
+
+function chapterSnap(ids) {
+  const out = {};
+  for (const id of ids) out[id] = snapOf(entry(id));
+  return out;
+}
+
+function restoreChapter(ids, snap) {
+  for (const id of ids) if (snap[id]) restoreSnap(entry(id), snap[id]);
+}
+
+function pushChapterHistory(nodeId, what, who = "tu") {
+  const rec = chapterRec(nodeId);
+  rec.history.push({ at: new Date().toISOString(), who, what, snap: chapterSnap(unitIds(nodeId)) });
+  if (rec.history.length > CH_HIST_MAX) rec.history.shift();
+  rec.future = [];
+}
+
+export function chapterView(nodeId) {
+  const u = unitOf(nodeId);
+  const ids = u.paragraphs.map(p => p.id);
+  const views = ids.map(id => view(id));
+  const rec = chapterRec(u.id);
+  const open = views.reduce((n, v) => n + v.open, 0);
+  const words = views.reduce((n, v) => n + v.words, 0);
+  return {
+    id: u.id,
+    title: u.title,
+    titleIt: rec.titleIt || "",
+    level: u.level,
+    depth: u.depth,
+    parentId: u.parentId,
+    status: statusOfViews(views),
+    ids,
+    paragraphs: views,
+    open,
+    words,
+    counts: {
+      paragraphs: views.length,
+      translated: views.filter(v => String(v.text || "").trim()).length,
+      approved: views.filter(v => v.approved).length,
+      handed: views.filter(v => v.handed).length
+    },
+    chat: chapterChat(u.id),
+    history: rec.history.map(h => ({ at: h.at, who: h.who, what: h.what })),
+    canUndo: rec.history.length > 0,
+    canRedo: rec.future.length > 0
+  };
+}
+
+export function chaptersSummary() {
+  return {
+    chapters: chapters.map(c => {
+      const v = chapterView(c.id);
+      return {
+        id: v.id,
+        title: v.title,
+        titleIt: v.titleIt,
+        status: v.status,
+        counts: v.counts,
+        open: v.open,
+        words: v.words
+      };
+    }),
+    progress: chaptersProgress()
+  };
+}
+
+/** L'editor delle bozze: capitoli in ordine di lettura. Il testo arriva solo
+ *  per i capitoli che sono nelle bozze o approvati. */
+export function drafts() {
+  return {
+    title: doc.title,
+    chapters: chapters.map(c => {
+      const v = chapterView(c.id);
+      const keep = v.status === "handed" || v.status === "approved";
+      return {
+        id: v.id,
+        title: v.title,
+        titleIt: v.titleIt,
+        status: v.status,
+        counts: v.counts,
+        words: v.words,
+        paragraphs: keep ? v.paragraphs : []
+      };
+    }),
+    progress: chaptersProgress()
+  };
+}
+
+const MAX_PROPOSALS = 10;
+const MAX_PROPOSALS_PER_PARAGRAPH = 3;
+
+/** Il risultato di una traduzione di capitolo entra nei paragrafi: testo dove
+ *  manca, proposte per il resto. Il testo già presente non si sovrascrive. */
+export function chapterTranslate(nodeId, out, only = null) {
+  const u = unitOf(nodeId);
+  const ids = u.paragraphs.map(p => p.id);
+  const allowed = only ? new Set(only.map(Number)) : new Set(ids);
+  if (ids.some(id => entry(id).handed)) {
+    throw httpError(409, "Il capitolo è già nelle bozze. Riapri la revisione per tradurlo di nuovo.");
+  }
+  pushChapterHistory(u.id, "traduzione del capitolo", "aiutante");
+
+  const got = new Map((Array.isArray(out.paragrafi) ? out.paragrafi : []).map(p => [Number(p.id), p]));
+  const missing = [];
+  const touched = new Set();
+  for (const p of u.paragraphs) {
+    if (!allowed.has(p.id)) continue;
+    const e = entry(p.id);
+    compact(e);
+    const res = got.get(p.id);
+    const fresh = res ? italianQuotes(String(res.testo || "").trim()) : "";
+    if (!e.base.trim()) {
+      if (!fresh) { missing.push(p.id); continue; }
+      if (out.provider !== "demo") {
+        const bad = firstVersionProblem(p.source || "", fresh);
+        if (bad) { missing.push(p.id); continue; }
+      }
+      e.base = fresh;
+      e.manual = false;
+    }
+    e.edits = e.edits.filter(x => x.st !== "pend");
+    e.askedFor = e.base;
+    touched.add(p.id);
+  }
+
+  const perParagraph = new Map();
+  let total = 0;
+  const list = Array.isArray(out.proposte) ? out.proposte : [];
+  for (const raw of list) {
+    if (!raw || total >= MAX_PROPOSALS) continue;
+    const pid = Number(raw.pid ?? raw.id);
+    if (!touched.has(pid)) continue;
+    const count = perParagraph.get(pid) || 0;
+    if (count >= MAX_PROPOSALS_PER_PARAGRAPH) continue;
+    const e = entry(pid);
+    const from = clean(italianQuotes(raw.from));
+    if (!from) continue;
+    const hit = resolveFrom(e.base, from);
+    if (!hit) continue;
+    let to = clean(italianQuotes(raw.to));
+    if (hit.stripped) to = stripOuter(to);
+    if (!to || hit.text === to) continue;
+    if ((doc.glossary || []).some(g => to.toLowerCase().includes(g.src.toLowerCase()))) continue;
+    e.edits.push({
+      id: `ai-${Date.now().toString(36)}-${total}`,
+      h: "ai",
+      kind: KINDS.includes(raw.kind) ? raw.kind : "idiomatico",
+      from: hit.text,
+      to,
+      why: String(italianQuotes(raw.why) || "").slice(0, 240),
+      warn: guardEdit(e.base, hit.text, to),
+      st: "pend"
+    });
+    perParagraph.set(pid, count + 1);
+    total++;
+  }
+
+  const rec = chapterRec(u.id);
+  const title = italianQuotes(String(out.titolo || "").trim()).slice(0, 200);
+  if (title) rec.titleIt = title;
+
+  saveSoon();
+  return { ...chapterView(u.id), missing };
+}
+
+export function rejectAllInChapter(nodeId) {
+  const ids = unitIds(nodeId);
+  const open = ids.flatMap(id => entry(id).edits.filter(x => x.st === "pend"));
+  if (!open.length) throw httpError(409, "Nessuna proposta aperta.");
+  pushChapterHistory(nodeId, "rifiuta tutte le proposte");
+  for (const ed of open) ed.st = "rej";
+  saveSoon();
+  return { ...chapterView(nodeId), rejected: open.length };
+}
+
+export function chapterHandoff(nodeId) {
+  const v = chapterView(nodeId);
+  const empty = v.paragraphs.filter(p => !String(p.text || "").trim());
+  if (empty.length) {
+    throw httpError(409, `Mancano ${empty.length} paragrafi: ${empty.map(p => p.id).join(", ")}.`);
+  }
+  if (v.open > 0) {
+    throw httpError(409, `Restano ${v.open} ${v.open === 1 ? "proposta aperta" : "proposte aperte"}. Decidile, oppure «Rifiuta tutte».`);
+  }
+  pushChapterHistory(nodeId, "chiusura della revisione");
+  for (const id of v.ids) entry(id).handed = true;
+  saveSoon();
+  return chapterView(nodeId);
+}
+
+export function chapterApprove(nodeId) {
+  const v = chapterView(nodeId);
+  if (v.status !== "handed") {
+    throw httpError(409, "Il capitolo deve essere nelle bozze prima dell’approvazione.");
+  }
+  pushChapterHistory(nodeId, "approvazione del capitolo");
+  for (const id of v.ids) entry(id).approved = true;
+  saveSoon();
+  return chapterView(nodeId);
+}
+
+export function chapterReopen(nodeId) {
+  const v = chapterView(nodeId);
+  if (v.status !== "handed" && v.status !== "approved") {
+    throw httpError(409, "Questo capitolo non è nelle bozze.");
+  }
+  pushChapterHistory(nodeId, "riapertura della revisione");
+  for (const id of v.ids) {
+    const e = entry(id);
+    e.approved = false;
+    e.handed = false;
+  }
+  saveSoon();
+  return chapterView(nodeId);
+}
+
+export function chapterUndo(nodeId) {
+  const rec = chapterRec(nodeId);
+  if (!rec.history.length) throw httpError(409, "Niente da annullare.");
+  const ids = unitIds(nodeId);
+  const last = rec.history.pop();
+  rec.future.push({ at: new Date().toISOString(), who: "tu", what: last.what, snap: chapterSnap(ids) });
+  if (rec.future.length > CH_HIST_MAX) rec.future.shift();
+  restoreChapter(ids, last.snap);
+  saveSoon();
+  return chapterView(nodeId);
+}
+
+export function chapterRedo(nodeId) {
+  const rec = chapterRec(nodeId);
+  if (!rec.future.length) throw httpError(409, "Niente da ripetere.");
+  const ids = unitIds(nodeId);
+  const next = rec.future.pop();
+  rec.history.push({ at: new Date().toISOString(), who: "tu", what: next.what, snap: chapterSnap(ids) });
+  if (rec.history.length > CH_HIST_MAX) rec.history.shift();
+  restoreChapter(ids, next.snap);
+  saveSoon();
+  return chapterView(nodeId);
+}
+
+export function setChapterTitle(nodeId, title) {
+  unitOf(nodeId);
+  const t = String(title || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const rec = chapterRec(nodeId);
+  if (t === rec.titleIt) return chapterView(nodeId);
+  pushChapterHistory(nodeId, "correzione del titolo");
+  rec.titleIt = t;
+  saveSoon();
+  return chapterView(nodeId);
+}
+
+/* ------------------------------------------------------ chat del capitolo */
+
+const CHAT_MAX = 40;
+
+function chapterChatList(nodeId) {
+  return chapterRec(nodeId).chat;
+}
+
+export function chapterChat(nodeId) {
+  return chapterChatList(nodeId).map(m => ({
+    id: m.id,
+    role: m.role === "you" ? "you" : "ai",
+    text: m.text,
+    edits: m.edits || [],
+    rule: m.rule || null,
+    before: m.before || null,
+    undone: !!m.undone,
+    at: m.at
+  }));
+}
+
+export function addChapterChatFromTranslator(nodeId, text) {
+  const rec = chapterRec(nodeId);
+  rec.chat.push({
+    id: `c-${Date.now().toString(36)}`,
+    role: "you",
+    text: String(text || "").slice(0, 2000),
+    edits: [],
+    at: new Date().toISOString()
+  });
+  rec.chat = rec.chat.slice(-CHAT_MAX);
+  saveSoon();
+  return chapterChat(nodeId);
+}
+
+/** La chat cambia il testo del capitolo. Il traduttore può annullare con un clic.
+ *  Un capitolo approvato torna «Nelle bozze»: l'approvazione la dà di nuovo lui. */
+export function addChapterChatFromHelper(nodeId, out) {
+  const u = unitOf(nodeId);
+  const rec = chapterRec(u.id);
+  if ((out.edits || []).length) pushChapterHistory(u.id, "modifica dalla chat", "aiutante");
+
+  const texts = {};
+  const approvedBefore = {};
+  const applied = [];
+  for (const raw of (Array.isArray(out.edits) ? out.edits : []).slice(0, 3)) {
+    const pid = Number(raw.pid ?? raw.id);
+    if (!u.paragraphs.some(p => p.id === pid)) continue;
+    const e = entry(pid);
+    compact(e);
+    const text = render(e).text;
+    const from = clean(italianQuotes(raw.from));
+    if (!from) continue;
+    const hit = resolveFrom(text, from);
+    if (!hit) continue;
+    let to = clean(italianQuotes(raw.to));
+    if (hit.stripped) to = stripOuter(to);
+    if (!to || hit.text === to) continue;
+    if (!(pid in texts)) {
+      texts[pid] = text;
+      approvedBefore[pid] = !!e.approved;
+    }
+    const i = text.indexOf(hit.text);
+    absorb(e);
+    e.base = text.slice(0, i) + to + text.slice(i + hit.text.length);
+    e.manual = true;
+    e.askedFor = "";
+    if (e.approved) e.approved = false;
+    applied.push({ pid, from: hit.text, to, why: cleanRule(raw.why) });
+  }
+
+  const rule = out.rule && cleanRule(out.rule.text).length >= 3
+    ? { text: cleanRule(out.rule.text), avoid: cleanRule(out.rule.avoid) }
+    : null;
+
+  rec.chat.push({
+    id: `c-${Date.now().toString(36)}-a`,
+    role: "ai",
+    text: italianQuotes(String(out.answer || "").trim()) || "Il modello non ha risposto.",
+    edits: applied,
+    rule,
+    before: applied.length ? { texts, approved: approvedBefore } : null,
+    undone: false,
+    at: new Date().toISOString()
+  });
+  rec.chat = rec.chat.slice(-CHAT_MAX);
+  saveSoon();
+  return chapterView(u.id);
+}
+
+export function undoChapterChat(nodeId, msgId) {
+  const u = unitOf(nodeId);
+  const rec = chapterRec(u.id);
+  const i = rec.chat.findIndex(m => m.id === msgId);
+  if (i < 0) throw httpError(404, "Messaggio non trovato.");
+  const m = rec.chat[i];
+  if (!m.before) throw httpError(409, "Questo messaggio non ha cambiato il testo.");
+  if (m.undone) throw httpError(409, "Modifica già annullata.");
+  if (rec.chat.slice(i + 1).some(x => x.before && !x.undone)) {
+    throw httpError(409, "Annulla prima l’ultima modifica.");
+  }
+  pushChapterHistory(u.id, "annulla la chat");
+  for (const [pid, text] of Object.entries(m.before.texts || {})) {
+    const e = entry(pid);
+    absorb(e);
+    e.base = text;
+    e.manual = true;
+    e.askedFor = "";
+    if (m.before.approved && pid in m.before.approved) e.approved = !!m.before.approved[pid];
+  }
+  m.undone = true;
+  saveSoon();
+  return chapterView(u.id);
 }

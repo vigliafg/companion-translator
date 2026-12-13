@@ -7,7 +7,8 @@ loadEnv();
 
 import * as store from "./store.mjs";
 import { checksFor } from "./checks.mjs";
-import { runHelpers, analyzeStructure, askAbout, chatAbout, providerName } from "./ai.mjs";
+import { analyzeStructure, providerName } from "./ai.mjs";
+import { translateChapter, chatChapterAbout } from "./chapter-ai.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -139,33 +140,94 @@ async function api(req, res, parts) {
     return send(res, 404, { error: "Percorso non trovato." });
   }
 
+  if (parts[1] === "chapters") {
+    const nodeId = Number(parts[2]);
+    if (!parts[2] && method === "GET") return send(res, 200, store.chaptersSummary());
+    if (!Number.isInteger(nodeId)) return send(res, 404, { error: "Percorso non trovato." });
+    const what = parts[3];
+
+    if (!what && method === "GET") return send(res, 200, store.chapterView(nodeId));
+
+    if (what === "translate" && method === "POST") {
+      const { ids } = await body(req);
+      const current = store.chapterView(nodeId);
+      const only = Array.isArray(ids) && ids.length ? ids.map(Number) : null;
+      const pick = current.paragraphs.filter(p => !only || only.includes(p.id));
+      const info = store.projectInfo();
+      const mem = store.memory();
+      const out = await translateChapter({
+        title: current.titleIt || current.title,
+        paragraphs: pick.map(p => {
+          const b = info.blocks.find(x => x.id === p.id);
+          return { id: p.id, source: b ? b.source || "" : "", base: p.text };
+        }),
+        glossary: mem.glossary,
+        rules: mem.rules
+      });
+      const saved = store.chapterTranslate(nodeId, out, only);
+      return send(res, 200, { ...saved, provider: out.provider });
+    }
+
+    if (what === "title" && method === "POST") {
+      const { title } = await body(req);
+      return send(res, 200, store.setChapterTitle(nodeId, title));
+    }
+    if (what === "reject-all" && method === "POST") return send(res, 200, store.rejectAllInChapter(nodeId));
+    if (what === "handoff" && method === "POST") return send(res, 200, store.chapterHandoff(nodeId));
+    if (what === "approve" && method === "POST") return send(res, 200, store.chapterApprove(nodeId));
+    if (what === "reopen" && method === "POST") return send(res, 200, store.chapterReopen(nodeId));
+    if (what === "undo" && method === "POST") return send(res, 200, store.chapterUndo(nodeId));
+    if (what === "redo" && method === "POST") return send(res, 200, store.chapterRedo(nodeId));
+
+    if (what === "chat" && parts[4] && parts[5] === "undo" && method === "POST") {
+      return send(res, 200, store.undoChapterChat(nodeId, parts[4]));
+    }
+    if (what === "chat" && method === "POST") {
+      const { message, selection } = await body(req);
+      const said = String(message || "").trim().slice(0, 2000);
+      if (said.length < 2) return send(res, 400, { error: "Scrivi un messaggio." });
+      const current = store.chapterView(nodeId);
+      const info = store.projectInfo();
+      const mem = store.memory();
+      const sel = selection && String(selection.text || "").trim()
+        ? {
+            text: String(selection.text).slice(0, 400),
+            pid: Number(selection.pid),
+            where: selection.where === "source" ? "source" : "translation"
+          }
+        : null;
+      const blocks = current.paragraphs.map(p => ({
+        id: p.id,
+        source: (info.blocks.find(x => x.id === p.id) || {}).source || "",
+        text: p.text
+      }));
+      const history = current.chat.slice(-8).map(m => ({ role: m.role, text: m.text }));
+      store.addChapterChatFromTranslator(nodeId, said);
+      const out = await chatChapterAbout({
+        title: current.titleIt || current.title,
+        blocks,
+        selection: sel,
+        message: said,
+        glossary: mem.glossary,
+        rules: mem.rules,
+        history
+      });
+      store.addChapterChatFromHelper(nodeId, out);
+      return send(res, 200, { ...store.chapterView(nodeId), provider: out.provider });
+    }
+
+    return send(res, 404, { error: "Percorso non trovato." });
+  }
+
+  if (parts[1] === "drafts" && !parts[2] && method === "GET") {
+    return send(res, 200, store.drafts());
+  }
+
   const id = Number(parts[2]);
   if (!Number.isInteger(id)) return send(res, 404, { error: "Percorso non trovato." });
   const action = parts[3];
 
   if (!action && method === "GET") return send(res, 200, { paragraph: view(id) });
-
-  if (action === "suggest" && method === "POST") {
-    const { force } = await body(req);
-    if (force !== true && !store.shouldAsk(id)) return send(res, 200, { skipped: true, paragraph: view(id) });
-    const p = store.projectInfo().blocks.find(x => x.id === id);
-    const e = store.entry(id);
-    const mem = store.memory();
-    const out = await runHelpers({
-      id,
-      source: p.source,
-      base: e.base,
-      glossary: mem.glossary,
-      rules: mem.rules
-    });
-    store.suggestionsMerged(id, out);
-    return send(res, 200, { paragraph: view(id), provider: out.provider });
-  }
-
-  if (action === "edits" && parts[4] === "decide-all" && method === "POST") {
-    const { action: act } = await body(req);
-    return send(res, 200, store.decideAll(id, act));
-  }
 
   if (action === "edits" && method === "POST") {
     const { action: act } = await body(req);
@@ -183,77 +245,6 @@ async function api(req, res, parts) {
   if (action === "text" && method === "POST") {
     const { text } = await body(req);
     store.setText(id, text);
-    return send(res, 200, { paragraph: view(id) });
-  }
-
-  if (action === "ask" && method === "POST") {
-    const { selection, question, where } = await body(req);
-    const sel = String(selection || "").trim();
-    if (sel.length < 2) return send(res, 400, { error: "Prima seleziona una parte di testo." });
-    const p = store.projectInfo().blocks.find(x => x.id === id);
-    const v = view(id);
-    const mem = store.memory();
-    const out = await askAbout({
-      source: p ? p.source : "",
-      base: v.text,
-      selection: sel.slice(0, 400),
-      question: String(question || "").trim().slice(0, 400),
-      where: where === "source" ? "source" : "translation",
-      glossary: mem.glossary,
-      rules: mem.rules
-    });
-    const saved = store.addNote(id, { ...out, selection: sel, question: String(question || "").trim(), where });
-    return send(res, 200, { ...saved, provider: out.provider });
-  }
-
-  if (action === "chat" && !parts[4] && method === "POST") {
-    const { message } = await body(req);
-    const said = String(message || "").trim().slice(0, 2000);
-    if (said.length < 2) return send(res, 400, { error: "Scrivi una domanda o una richiesta." });
-    const p = store.projectInfo().blocks.find(x => x.id === id);
-    const v = view(id);
-    const history = store.chat(id).slice(-8).map(m => ({ role: m.role, text: m.text }));
-    store.addChatFromTranslator(id, said);
-    const mem = store.memory();
-    const out = await chatAbout({
-      source: p ? p.source : "",
-      base: v.text,
-      rules: mem.rules,
-      glossary: mem.glossary,
-      history,
-      message: said
-    });
-    store.addChatFromHelper(id, out);
-    return send(res, 200, { paragraph: view(id), provider: out.provider });
-  }
-
-  if (action === "chat" && parts[4] && parts[5] === "undo" && method === "POST") {
-    store.undoChat(id, parts[4]);
-    return send(res, 200, { paragraph: view(id) });
-  }
-
-  if (action === "note" && method === "POST") {
-    const { noteId, action: move } = await body(req);
-    if (move === "apply") store.applyNote(id, noteId);
-    else if (move === "dismiss") store.dismissNote(id, noteId);
-    else return send(res, 400, { error: "Azione non valida." });
-    return send(res, 200, { paragraph: view(id) });
-  }
-
-  if (action === "handoff" && method === "POST") {
-    store.handoff(id);
-    return send(res, 200, { paragraph: view(id) });
-  }
-  if (action === "approve" && method === "POST") {
-    store.approve(id);
-    return send(res, 200, { paragraph: view(id), progress: store.progress() });
-  }
-  if (action === "reopen" && method === "POST") {
-    store.reopen(id);
-    return send(res, 200, { paragraph: view(id) });
-  }
-  if (action === "reset" && method === "POST") {
-    store.reset(id);
     return send(res, 200, { paragraph: view(id) });
   }
 
